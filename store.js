@@ -1,0 +1,245 @@
+// The app's data layer: holds everything in memory, writes changes through to the backend
+// (Google Sheet or demo storage), and keeps the derived values (stages, due dates) up to date.
+import { KEY, ID_PREFIX, DEFAULT_CAMPAIGNS, DEFAULT_PLAN, DEFAULT_SETTINGS } from './schema.js';
+import { enrich } from './rules.js';
+import { uid, todayISO, normName, num } from './util.js';
+
+export const store = {
+  backend: null,
+  t: {},
+  settings: {},
+  enriched: [],
+  today: todayISO(),
+  loadedAt: 0
+};
+
+export function view() {
+  const t = store.t;
+  return {
+    leads: t.Leads || [], mailings: t.Mailings || [], activity: t.Activity || [], campaigns: t.Campaigns || [],
+    expenses: t.Expenses || [], plan: t.Plan || [], log: t.Log || [], settings: store.settings, content: t.Content || [], pending: t.Pending || []
+  };
+}
+
+export function recompute() {
+  store.today = todayISO();
+  store.settings = Object.fromEntries((store.t.Settings || []).map((s) => [s.key, s.value]));
+  store.enriched = enrich(view(), store.today);
+}
+
+export const campaignOf = (key) => (store.t.Campaigns || []).find((c) => c.key === key);
+export const leadById = (id) => store.enriched.find((l) => l.id === id);
+export const settingNum = (k, d = 0) => num(store.settings[k], d);
+
+export async function init(backend) {
+  store.backend = backend;
+  await backend.connect();
+  await reload();
+}
+
+export async function reload() {
+  const data = await store.backend.load();
+  const fill = data._fillIds || [];
+  delete data._fillIds;
+  store.t = data;
+  recompute();
+  // first run (or a tab someone cleared): put the default campaigns, plan and settings in
+  if (!store.t.Campaigns.length) await add('Campaigns', DEFAULT_CAMPAIGNS.map((c) => ({ ...c })));
+  if (!store.t.Plan.length) await add('Plan', DEFAULT_PLAN.map((p) => ({ ...p })));
+  const have = new Set(store.t.Settings.map((s) => s.key));
+  const missing = Object.entries({ ...DEFAULT_SETTINGS, app_start: todayISO() }).filter(([k]) => !have.has(k));
+  if (missing.length) await add('Settings', missing.map(([key, value]) => ({ key, value })));
+  // rows added by hand or by Claude without an id get one
+  for (const { tab, o } of fill) {
+    o.id = uid(ID_PREFIX[tab]);
+    if (!o.created && 'created' in o) o.created = todayISO();
+    if (store.backend.setCells) await store.backend.setCells(tab, o._row, { id: o.id });
+  }
+  recompute();
+  store.loadedAt = Date.now();
+}
+
+// ---------- generic writes ----------
+async function add(tab, objs) {
+  const today = todayISO();
+  for (const o of objs) {
+    if (KEY[tab] === 'id' && !o.id) o.id = uid(ID_PREFIX[tab]);
+    if (['Leads', 'Mailings', 'Activity'].includes(tab)) o.created ||= today;
+  }
+  await store.backend.append(tab, objs);
+  (store.t[tab] ||= []).push(...objs);
+  recompute();
+  return objs;
+}
+async function patch(tab, key, p) {
+  await store.backend.update(tab, key, p);
+  const row = store.t[tab].find((r) => String(r[KEY[tab]]) === String(key));
+  if (row) Object.assign(row, p);
+  recompute();
+}
+async function patchMany(tab, items) {
+  if (!items.length) return;
+  await store.backend.updateMany(tab, items);
+  for (const { key, patch: p } of items) {
+    const row = store.t[tab].find((r) => String(r[KEY[tab]]) === String(key));
+    if (row) Object.assign(row, p);
+  }
+  recompute();
+}
+
+// ---------- leads ----------
+export async function addLead(f) {
+  const lead = {
+    campaign: f.campaign, name: String(f.name || '').trim(), category: f.category || '', area: f.area || '', address: f.address || '',
+    phone: f.phone || '', owner: f.owner || '', units: f.units === '' || f.units == null ? null : num(f.units),
+    distance_km: f.distance_km === '' || f.distance_km == null ? null : num(f.distance_km),
+    status: 'new', touches: 0, last_mailed: '', next_followup: '', response: '', notes: f.notes || '', source: f.source || 'manual', archived: false
+  };
+  const [o] = await add('Leads', [lead]);
+  return o;
+}
+
+export async function addLeads(list) {
+  const seen = new Set(store.t.Leads.map((l) => l.campaign + '|' + normName(l.name) + '|' + normName(l.address)));
+  const fresh = [];
+  let skipped = 0;
+  for (const l of list) {
+    const k = l.campaign + '|' + normName(l.name) + '|' + normName(l.address);
+    if (seen.has(k)) { skipped++; continue; }
+    seen.add(k);
+    fresh.push({ units: null, distance_km: null, phone: '', owner: '', ...l, id: undefined, archived: false });
+  }
+  if (fresh.length) await add('Leads', fresh);
+  return { added: fresh.length, skipped };
+}
+
+export const updateLead = (id, p) => patch('Leads', id, p);
+export const archiveLead = (id) => patch('Leads', id, { archived: true });
+
+export async function setLeadStatus(id, status) {
+  const l = leadById(id);
+  if (!l) return;
+  if (status === 'new' || status === 'mailed') status = l.touches > 0 ? 'mailed' : 'new';
+  await patch('Leads', id, { status });
+}
+
+export async function uploadFile(blob, name) {
+  const f = await store.backend.uploadFile(blob, name, store.settings.drive_folder_id || '');
+  if (f.folderId && f.folderId !== store.settings.drive_folder_id) await setSetting('drive_folder_id', f.folderId);
+  return f;
+}
+
+// Log one mailing for each lead in leadIds. file = { blob, name } is attached to every mailing.
+export async function logMailing({ leadIds, date, piece, method, cost, notes, file }) {
+  let fileId = '';
+  let fileName = '';
+  if (file) {
+    const f = await uploadFile(file.blob, file.name);
+    fileId = f.id;
+    fileName = f.name;
+  }
+  const mailings = leadIds.map((id) => {
+    const l = leadById(id);
+    return {
+      lead_id: id, lead_name: l.name, campaign: l.campaign, date, touch_no: l.touches + 1, piece: piece || '',
+      method: method || '', cost: num(cost), file_id: fileId, file_name: fileName, notes: notes || ''
+    };
+  });
+  await add('Mailings', mailings);
+  // write the counters back to the lead row so the sheet itself stays readable
+  const items = leadIds.map((id) => {
+    const l = leadById(id);
+    const cur = (store.t.Leads.find((x) => x.id === id) || {}).status || '';
+    return { key: id, patch: { touches: l.touches, last_mailed: l.last, next_followup: l.next, status: !cur || cur === 'new' ? 'mailed' : cur } };
+  });
+  await patchMany('Leads', items);
+  return mailings;
+}
+
+export async function logResponse(leadId, { date, status, text }) {
+  const l = leadById(leadId);
+  const lastM = l.mailings[l.mailings.length - 1];
+  await add('Activity', [{ lead_id: leadId, lead_name: l.name, date, type: 'response', status, text: text || '', mailing_id: lastM ? lastM.id : '' }]);
+  const map = { client: 'client', not_interested: 'not_interested', interested: 'responded', call_back: 'responded' };
+  await patch('Leads', leadId, { status: map[status] || 'responded', response: status });
+}
+
+export async function addNote(leadId, date, text) {
+  const l = leadById(leadId);
+  await add('Activity', [{ lead_id: leadId, lead_name: l.name, date, type: 'note', status: '', text, mailing_id: '' }]);
+}
+
+// ---------- daily log ----------
+async function putLog(obj) {
+  await store.backend.upsert('Log', obj);
+  const row = store.t.Log.find((x) => x.key === obj.key);
+  if (row) Object.assign(row, obj);
+  else store.t.Log.push(obj);
+  recompute();
+}
+const isMoved = (key) => String(key).startsWith('M:');
+const logOf = (key) => store.t.Log.find((x) => x.key === key);
+const nowISO = () => new Date().toISOString();
+
+export async function setTaskDone(key, title, done) {
+  const prev = logOf(key);
+  await putLog({ key, date: isMoved(key) ? (prev?.date || key.slice(2)) : key, title, done, done_at: done ? nowISO() : '', note: isMoved(key) ? (prev?.note || '') : '' });
+}
+// Clears a task without doing it. It is not carried over.
+export async function skipTask(key, title) {
+  const prev = logOf(key);
+  await putLog({ key, date: isMoved(key) ? (prev?.date || key.slice(2)) : key, title, done: true, done_at: nowISO(), note: 'skipped' });
+}
+// Pushes a task to a later date. The original day is cleared; a "moved" copy appears on the new date.
+export async function moveTask(key, title, target) {
+  const prev = logOf(key);
+  if (isMoved(key)) { await putLog({ ...prev, date: target, done: false, done_at: '' }); return; }
+  await putLog({ key, date: key, title, done: true, done_at: nowISO(), note: 'moved:' + target });
+  await putLog({ key: 'M:' + key, date: target, title, done: false, done_at: '', note: 'from:' + key });
+}
+export async function undoTask(key) {
+  const prev = logOf(key);
+  if (!prev) return;
+  const oldNote = String(prev.note || '');
+  await putLog({ ...prev, done: false, done_at: '', note: isMoved(key) ? oldNote : '' });
+  if (!isMoved(key) && oldNote.startsWith('moved:')) {
+    const m = logOf('M:' + key);
+    if (m) await putLog({ ...m, done: true, done_at: nowISO(), note: 'cancelled' });
+  }
+}
+export async function setPaused(paused) {
+  await setSetting('paused', paused ? 'true' : 'false');
+  if (!paused) await setSetting('app_start', store.today); // nothing from the paused days carries over
+}
+
+// ---------- budget / content / pending / settings ----------
+export const addExpense = (e) => add('Expenses', [{ date: e.date, category: e.category, qty: e.qty === '' ? null : num(e.qty), amount: num(e.amount), campaign: e.campaign || '', note: e.note || '' }]);
+export const addContent = (c) => add('Content', [{ date: c.date, kind: c.kind, platform: c.platform || '', title: c.title, status: c.status || 'planned', note: c.note || '' }]);
+export const setContentStatus = (id, status) => patch('Content', id, { status });
+
+export async function approvePending(id) {
+  const p = store.t.Pending.find((x) => x.id === id);
+  if (!p) return;
+  await addLead({ ...p, source: p.source || 'Claude shortlist', notes: p.note || '' });
+  await patch('Pending', id, { state: 'approved' });
+}
+export const rejectPending = (id) => patch('Pending', id, { state: 'rejected' });
+
+export async function setSetting(key, value) {
+  const obj = { key, value: String(value ?? '') };
+  await store.backend.upsert('Settings', obj);
+  const row = store.t.Settings.find((s) => s.key === key);
+  if (row) row.value = obj.value;
+  else store.t.Settings.push(obj);
+  recompute();
+}
+
+export async function saveCampaign(key, p) {
+  await patch('Campaigns', key, p);
+}
+
+export function exportAll() {
+  const out = {};
+  for (const [k, v] of Object.entries(store.t)) out[k] = v.map(({ _row, ...rest }) => rest);
+  return out;
+}

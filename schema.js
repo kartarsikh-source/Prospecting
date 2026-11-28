@@ -1,0 +1,109 @@
+// The shape of the data. Each tab in the Google Sheet = one table here.
+// Column ORDER is only used when a tab is first created; after that columns are matched by NAME,
+// so you (or Claude) can add extra columns or reorder them in the sheet without breaking the app.
+
+export const TABS = {
+  Leads: [
+    'id', 'campaign', 'name', 'category', 'area', 'address', 'phone', 'owner', 'units', 'distance_km',
+    'status', 'touches', 'last_mailed', 'next_followup', 'response', 'notes', 'source', 'created', 'archived'
+  ],
+  Mailings: ['id', 'lead_id', 'lead_name', 'campaign', 'date', 'touch_no', 'piece', 'method', 'cost', 'file_id', 'file_name', 'notes', 'created'],
+  Activity: ['id', 'lead_id', 'lead_name', 'date', 'type', 'status', 'text', 'mailing_id', 'created'],
+  Pending: ['id', 'campaign', 'name', 'category', 'area', 'address', 'phone', 'owner', 'units', 'distance_km', 'source', 'note', 'found', 'state'],
+  Log: ['key', 'date', 'title', 'done', 'done_at', 'note'],
+  Expenses: ['id', 'date', 'category', 'qty', 'amount', 'campaign', 'note'],
+  Content: ['id', 'date', 'kind', 'platform', 'title', 'status', 'note'],
+  Plan: ['idx', 'kind', 'title', 'campaign', 'minutes', 'steps'],
+  Campaigns: ['key', 'name', 'color', 'group', 'gap1', 'gap2', 'unit'],
+  Settings: ['key', 'value']
+};
+
+export const KEY = {
+  Leads: 'id', Mailings: 'id', Activity: 'id', Pending: 'id', Log: 'key',
+  Expenses: 'id', Content: 'id', Plan: 'idx', Campaigns: 'key', Settings: 'key'
+};
+
+// Column types (anything not listed is plain text)
+export const TYPES = {
+  Leads: { units: 'num', distance_km: 'num', touches: 'num', last_mailed: 'date', next_followup: 'date', created: 'date', archived: 'bool' },
+  Mailings: { touch_no: 'num', cost: 'num', date: 'date', created: 'date' },
+  Activity: { date: 'date', created: 'date' },
+  Pending: { units: 'num', distance_km: 'num', found: 'date' },
+  Log: { date: 'date', done: 'bool' },
+  Expenses: { date: 'date', qty: 'num', amount: 'num' },
+  Content: { date: 'date' },
+  Plan: { idx: 'num', minutes: 'num' },
+  Campaigns: { gap1: 'num', gap2: 'num' },
+  Settings: {}
+};
+
+export const ID_PREFIX = { Leads: 'L-', Mailings: 'M-', Activity: 'A-', Pending: 'P-', Expenses: 'E-', Content: 'C-' };
+
+// gap1 = days from touch 1 to touch 2, gap2 = days from touch 2 to touch 3 (matches your existing sheets).
+export const DEFAULT_CAMPAIGNS = [
+  { key: 'restaurants', name: 'Restaurants', color: '#E2563B', group: 'commercial', gap1: 90, gap2: 90, unit: '' },
+  { key: 'business', name: 'Other businesses', color: '#8A4FD6', group: 'commercial', gap1: 90, gap2: 90, unit: '' },
+  { key: 'townhouse', name: 'Townhouse complexes', color: '#1E9E6A', group: 'residential', gap1: 42, gap2: 93, unit: 'Units' },
+  { key: 'condo', name: 'Condo complexes', color: '#D98A00', group: 'residential', gap1: 42, gap2: 93, unit: 'Units' }
+];
+
+// The 8-day cycle: 4 off days then 4 driving days. Steps are separated by "|".
+// {topic} is replaced with the rotating post topic. Edit these rows in the Plan tab to change the routine.
+export const DEFAULT_PLAN = [
+  { idx: 0, kind: 'off', title: 'Print flyers and address the envelopes', campaign: 'restaurants', minutes: 10,
+    steps: 'Open the next 20 restaurants (grouped by cuisine)|Print the flyer, one per restaurant|Address the envelopes from the printed list' },
+  { idx: 1, kind: 'off', title: 'Mail the flyers at Canada Post', campaign: 'restaurants', minutes: 10,
+    steps: 'Take the addressed envelopes to Canada Post|Log the mailing in the app (one tap for all of them)' },
+  { idx: 2, kind: 'off', title: 'Edit one short', campaign: '', minutes: 45,
+    steps: 'Open your Shorts project for the editing instructions|Edit ONE short (30 to 60 minutes)|Save it ready to post on Saturday' },
+  { idx: 3, kind: 'off', title: 'Monthly complex mailing', campaign: 'townhouse', minutes: 15,
+    steps: 'Townhouse hand-drop by default (condos go by Canada Post with printed addresses)|On other cycles, send the follow-up letters that are due|Log the mailing in the app' },
+  { idx: 4, kind: 'driving', title: 'Residential post (Facebook and Instagram)', campaign: '', minutes: 7,
+    steps: 'Topic today: {topic}|Ask Claude to prep it: caption, image prompt and an optional group one-liner|Post it' },
+  { idx: 5, kind: 'driving', title: 'Commercial post (Facebook and Instagram)', campaign: '', minutes: 7,
+    steps: 'Topic today: {topic}|Ask Claude to prep it: caption, image prompt and an optional group one-liner|Post it' },
+  { idx: 6, kind: 'driving', title: 'Follow-up check', campaign: '', minutes: 7,
+    steps: 'Review who is due (list below)|Send or schedule the suggested next touch|Flag responders for a personal call' },
+  { idx: 7, kind: 'driving', title: 'Post the edited short', campaign: '', minutes: 5,
+    steps: 'Post the edited short from your phone|Check the scoreboard on the dashboard (once per cycle)' }
+];
+
+export const POST_TOPICS = {
+  4: ['2-bedroom homes', 'buying a home', 'selling a home'],
+  5: ['leasing a space', 'buying a business', 'selling a business']
+};
+
+export const DEFAULT_SETTINGS = {
+  monthly_budget: '100',
+  cost_per_piece: '1.14',
+  home_address: '',
+  cycle_anchor: '2026-11-28',
+  app_start: '',
+  drive_folder_id: '',
+  batch_size: '20',
+  max_touches: '3',
+  paused: 'false'
+};
+
+// Stage = where a lead sits right now (worked out by rules.js, not typed in).
+export const STAGES = {
+  new: { label: 'New', bg: '#ECEEF2', fg: '#3F4759' },
+  mailed: { label: 'Mailed', bg: '#E3ECFF', fg: '#1D3FA8' },
+  due: { label: 'Due', bg: '#FFE9D1', fg: '#8A4300' },
+  responded: { label: 'Responded', bg: '#DDF3E4', fg: '#14663A' },
+  client: { label: 'Client', bg: '#EADCFB', fg: '#5B2A9E' },
+  closed: { label: 'Closed', bg: '#E6E8ED', fg: '#3F4759' },
+  complete: { label: '3 touches done', bg: '#E6E8ED', fg: '#3F4759' }
+};
+
+export const RESPONSE_OPTIONS = [
+  { v: 'interested', l: 'Interested' },
+  { v: 'call_back', l: 'Call back' },
+  { v: 'client', l: 'Became a client' },
+  { v: 'not_interested', l: 'Not interested' }
+];
+export const RESPONSE_LABEL = Object.fromEntries(RESPONSE_OPTIONS.map((o) => [o.v, o.l]));
+
+export const METHODS = ['Canada Post', 'Hand drop', 'Email', 'Other'];
+export const EXPENSE_CATEGORIES = ['Stamps', 'Printing', 'Envelopes', 'Other'];
+export const CONTENT_KINDS = ['Residential post', 'Commercial post', 'Short', 'Other'];
