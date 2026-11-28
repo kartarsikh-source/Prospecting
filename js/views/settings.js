@@ -1,5 +1,5 @@
 import { html } from '../util.js';
-import { store, setSetting, saveCampaign, exportAll, reload } from '../store.js';
+import { store, setSetting, saveCampaign, exportAll, reload, setPaused } from '../store.js';
 import * as auth from '../auth.js';
 import { actions, app, toast, $$, confirmBox } from '../ui.js';
 import { openImport } from '../modals.js';
@@ -25,6 +25,11 @@ export function render() {
       <div class="btn-row"><button class="btn primary" data-act="saveSettings">Save settings</button></div>
     </section>
     <div class="stack grow1">
+      <section class="card">
+        <h3>Daily tasks</h3>
+        <p>${store.settings.paused === 'true' ? 'Paused: no task is due and nothing carries over.' : 'Running: one task per day from the 8-day rotation.'}</p>
+        <div class="btn-row"><button class="btn ${store.settings.paused === 'true' ? 'primary' : ''}" data-act="togglePause">${store.settings.paused === 'true' ? 'Resume tasks' : 'Pause tasks'}</button></div>
+      </section>
       <section class="card">
         <h3>Data</h3>
         ${demo ? '' : html`<p>Your data lives in a Google Sheet in your own Drive. <a href="${store.backend.url}" target="_blank" rel="noopener">Open the sheet</a></p>`}
@@ -75,3 +80,7 @@ actions.resetDemo = async () => {
   location.reload();
 };
 actions.exitDemo = () => { try { localStorage.removeItem('crm_mode'); } catch {} location.hash = '#/'; location.reload(); };
+
+actions.togglePause = async () => {
+  try { await setPaused(store.settings.paused !== 'true'); app.render(); } catch (e) { toast(e.message, 'err'); }
+};
