@@ -1,0 +1,6 @@
+{
+  "name": "prospecting-crm",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node tests/run.js" }
+}

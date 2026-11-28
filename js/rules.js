@@ -1,0 +1,244 @@
+// Business rules (pure functions, no DOM). All the "what is due / what is today's task" logic lives here.
+import { addDays, dayNum, daysBetween, groupBy, monthOf, num, toISO } from './util.js';
+import { POST_TOPICS } from './schema.js';
+
+const mod = (a, n) => ((a % n) + n) % n;
+export const setting = (st, key, d = '') => (st.settings && st.settings[key] !== undefined && st.settings[key] !== '' ? st.settings[key] : d);
+
+const REPLY_STATUS = new Set(['responded', 'client', 'not_interested']);
+const POSITIVE_STATUS = new Set(['responded', 'client']);
+
+// ---------- leads ----------
+export function enrich(st, today) {
+  const max = num(setting(st, 'max_touches', 3), 3);
+  const camp = Object.fromEntries(st.campaigns.map((c) => [c.key, c]));
+  const byLead = groupBy(st.mailings, 'lead_id');
+  const respByLead = groupBy(st.activity.filter((a) => a.type === 'response'), 'lead_id');
+  const out = [];
+  for (const l of st.leads) {
+    if (l.archived) continue;
+    const ms = (byLead[l.id] || []).slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    const touches = Math.max(num(l.touches), ms.length);
+    let last = toISO(l.last_mailed);
+    if (ms.length && ms[ms.length - 1].date > last) last = ms[ms.length - 1].date;
+    const c = camp[l.campaign] || { gap1: 90, gap2: 90, group: 'commercial' };
+    let next = '';
+    if (touches > 0 && touches < max && last) next = addDays(last, touches === 1 ? num(c.gap1, 90) : num(c.gap2, 90));
+    const st0 = l.status || '';
+    let stage;
+    if (st0 === 'client') stage = 'client';
+    else if (st0 === 'not_interested') stage = 'closed';
+    else if (st0 === 'responded') stage = 'responded';
+    else if (touches === 0) stage = 'new';
+    else if (touches >= max) stage = 'complete';
+    else if (next && next <= today) stage = 'due';
+    else stage = 'mailed';
+    // clients, closed leads and responders are handled personally, so no automatic follow-up date
+    if (['client', 'closed', 'complete', 'responded'].includes(stage)) next = '';
+    const replied = REPLY_STATUS.has(st0) || (respByLead[l.id] || []).length > 0;
+    const positive = POSITIVE_STATUS.has(st0);
+    out.push({
+      ...l, touches, last, next, stage, mailings: ms, campaignObj: c, replied, positive,
+      daysOver: stage === 'due' ? daysBetween(next, today) : 0,
+      review: stage === 'due' && touches === 2
+    });
+  }
+  return out;
+}
+
+export function suggestion(lead) {
+  const n = lead.touches + 1;
+  const res = (lead.campaignObj && lead.campaignObj.group) === 'residential';
+  if (n <= 1) return 'First mailing (cold flyer)';
+  if (n === 2) return res ? 'Letter with useful market info' : 'Short market or business update letter';
+  return 'Letter with a clear offer';
+}
+
+export function dueFollowups(enriched) {
+  return enriched.filter((l) => l.stage === 'due').sort((a, b) => (a.next < b.next ? -1 : a.next > b.next ? 1 : 0));
+}
+export const callbacks = (enriched) => enriched.filter((l) => l.stage === 'responded');
+export function upcomingFollowups(enriched, today, days = 21) {
+  const end = addDays(today, days);
+  return enriched
+    .filter((l) => (l.stage === 'mailed') && l.next && l.next <= end)
+    .sort((a, b) => (a.next < b.next ? -1 : 1));
+}
+
+export function scoreboard(enriched, campaigns) {
+  return campaigns.map((c) => {
+    const ls = enriched.filter((l) => l.campaign === c.key);
+    const mailed = ls.filter((l) => l.touches > 0).length;
+    return {
+      campaign: c,
+      total: ls.length,
+      mailed,
+      replied: ls.filter((l) => l.replied).length,
+      positive: ls.filter((l) => l.positive).length,
+      due: ls.filter((l) => l.stage === 'due').length,
+      bar: ls.length ? mailed / ls.length : 0
+    };
+  });
+}
+
+// The next unmailed leads, grouped by category (cuisine) then nearest first.
+export function nextBatch(enriched, campaignKey, n) {
+  return enriched
+    .filter((l) => l.campaign === campaignKey && l.stage === 'new')
+    .sort((a, b) => {
+      const c = String(a.category || '').localeCompare(String(b.category || ''));
+      if (c) return c;
+      const da = a.distance_km ?? 9999;
+      const db = b.distance_km ?? 9999;
+      return da - db || String(a.name).localeCompare(String(b.name));
+    })
+    .slice(0, n);
+}
+
+// ---------- daily task rotation ----------
+export function taskForDate(plan, anchor, iso) {
+  const len = plan.length || 8;
+  const diff = dayNum(iso) - dayNum(anchor);
+  const idx = mod(diff, len);
+  const cycle = Math.floor(diff / len);
+  const row = plan.find((p) => num(p.idx) === idx) || { idx, kind: 'off', title: 'No task planned', steps: '' };
+  const topics = POST_TOPICS[idx];
+  const topic = topics ? topics[mod(cycle, topics.length)] : '';
+  const half = Math.max(1, Math.floor(len / 2));
+  return {
+    date: iso, idx, cycle, row, topic,
+    kind: row.kind,
+    dayLabel: `${row.kind === 'driving' ? 'Driving' : 'Off'} day ${(idx % half) + 1} of ${half}`,
+    steps: String(row.steps || '').split('|').map((s) => s.replace('{topic}', topic).trim()).filter(Boolean)
+  };
+}
+
+export const isDone = (log, iso) => log.some((l) => l.key === iso && l.done);
+
+// Anything not ticked on a past day is carried over (never skipped).
+export function carriedOver(plan, anchor, startISO, log, today, maxBack = 7) {
+  const out = [];
+  let from = addDays(today, -maxBack);
+  if (startISO && startISO > from) from = startISO;
+  for (let d = from; d < today; d = addDays(d, 1)) {
+    if (!isDone(log, d)) out.push(taskForDate(plan, anchor, d));
+  }
+  return out;
+}
+
+// ---------- money ----------
+export function monthSpend(st, ym) {
+  const m = st.mailings.filter((x) => monthOf(x.date) === ym);
+  const e = st.expenses.filter((x) => monthOf(x.date) === ym);
+  const mailCost = m.reduce((s, x) => s + num(x.cost), 0);
+  const other = e.reduce((s, x) => s + num(x.amount), 0);
+  return {
+    mailCost, other, total: mailCost + other, pieces: m.length,
+    stamps: e.filter((x) => String(x.category).toLowerCase() === 'stamps').reduce((s, x) => s + num(x.qty), 0)
+  };
+}
+export const stampsBoughtAllTime = (st) =>
+  st.expenses.filter((x) => String(x.category).toLowerCase() === 'stamps').reduce((s, x) => s + num(x.qty), 0);
+
+// ---------- insights ----------
+function groupStats(rows, keyFn) {
+  const g = {};
+  for (const r of rows) {
+    const k = keyFn(r) || '(none)';
+    const o = (g[k] ||= { key: k, mailings: 0, replies: 0, positives: 0, cost: 0 });
+    o.mailings++;
+    o.cost += r.cost;
+    if (r.replied) o.replies++;
+    if (r.positive) o.positives++;
+  }
+  return Object.values(g)
+    .map((o) => ({ ...o, rate: o.mailings ? o.replies / o.mailings : 0, costPerReply: o.replies ? o.cost / o.replies : null }))
+    .sort((a, b) => b.mailings - a.mailings);
+}
+
+export function insights(st, enriched) {
+  const firstResp = {};
+  for (const a of st.activity) {
+    if (a.type !== 'response') continue;
+    if (!firstResp[a.lead_id] || a.date < firstResp[a.lead_id]) firstResp[a.lead_id] = a.date;
+  }
+  const rows = [];
+  for (const l of enriched) {
+    let attributed = null;
+    if (l.replied && l.mailings.length) {
+      const rd = firstResp[l.id] || '';
+      const before = rd ? l.mailings.filter((m) => m.date <= rd) : [];
+      attributed = (before.length ? before : l.mailings)[(before.length ? before : l.mailings).length - 1];
+    }
+    l.mailings.forEach((m, i) => {
+      const isA = attributed && attributed.id === m.id;
+      rows.push({
+        touch: m.touch_no ? 'Touch ' + m.touch_no : 'Touch ' + (i + 1),
+        piece: m.piece, campaign: l.campaign, category: l.category, area: l.area,
+        cost: num(m.cost), replied: !!isA, positive: !!isA && l.positive
+      });
+    });
+  }
+  const mailCost = rows.reduce((s, r) => s + r.cost, 0);
+  const otherCost = st.expenses.reduce((s, x) => s + num(x.amount), 0);
+  const replies = enriched.filter((l) => l.replied).length;
+  const positives = enriched.filter((l) => l.positive).length;
+  const spend = mailCost + otherCost;
+  return {
+    mailings: rows.length, spend, mailCost, otherCost, replies, positives,
+    costPerReply: replies ? spend / replies : null,
+    costPerPositive: positives ? spend / positives : null,
+    byTouch: groupStats(rows, (r) => r.touch).sort((a, b) => a.key.localeCompare(b.key)),
+    byPiece: groupStats(rows, (r) => r.piece),
+    byCampaign: groupStats(rows, (r) => r.campaign),
+    byCategory: groupStats(rows, (r) => r.category),
+    byArea: groupStats(rows, (r) => r.area)
+  };
+}
+
+// ---------- CSV import mapping ----------
+const SYN = {
+  name: ['name', 'restaurant', 'complex', 'business', 'company', 'lead'],
+  category: ['category', 'cuisine', 'type', 'business type'],
+  address: ['address', 'street address', 'location'],
+  area: ['area', 'neighbourhood', 'neighborhood', 'city'],
+  phone: ['phone', 'phone number', 'tel'],
+  owner: ['owner', 'contact', 'contact name'],
+  units: ['units', 'unit count', '# units'],
+  distance_km: ['distance', 'distance km', 'distance_km', 'km', 'from home'],
+  last_mailed: ['last mailed', 'last_mailed', 'date', 'mailed'],
+  touches: ['touches', 'touch #', 'touch', 'touch number'],
+  response: ['response', 'responded'],
+  notes: ['notes', 'note', 'comments']
+};
+export function mapHeaders(headers) {
+  const map = {};
+  headers.forEach((h, i) => {
+    const k = String(h).trim().toLowerCase();
+    for (const [field, names] of Object.entries(SYN)) if (!(field in map) && names.includes(k)) map[field] = i;
+  });
+  return map;
+}
+export function rowsToLeads(rows, campaign, source = 'import') {
+  if (rows.length < 2) return [];
+  const map = mapHeaders(rows[0]);
+  if (!('name' in map)) return [];
+  const get = (r, f) => (f in map ? String(r[map[f]] ?? '').trim() : '');
+  const leads = [];
+  for (const r of rows.slice(1)) {
+    const name = get(r, 'name');
+    if (!name) continue;
+    const touches = num(get(r, 'touches'));
+    const last = toISO(get(r, 'last_mailed'));
+    const resp = get(r, 'response');
+    const notes = [get(r, 'notes'), resp ? 'Imported response: ' + resp : ''].filter(Boolean).join(' | ');
+    leads.push({
+      campaign, name, category: get(r, 'category'), area: get(r, 'area'), address: get(r, 'address'),
+      phone: get(r, 'phone'), owner: get(r, 'owner'), units: get(r, 'units') ? num(get(r, 'units')) : null,
+      distance_km: get(r, 'distance_km') ? num(get(r, 'distance_km')) : null,
+      status: resp ? 'responded' : touches > 0 || last ? 'mailed' : 'new',
+      touches: touches || (last ? 1 : 0), last_mailed: last, next_followup: '', response: resp, notes, source, archived: false
+    });
+  }
+  return leads;
+}
