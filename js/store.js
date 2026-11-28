@@ -170,13 +170,46 @@ export async function addNote(leadId, date, text) {
 }
 
 // ---------- daily log ----------
-export async function setTaskDone(iso, title, done) {
-  const obj = { key: iso, date: iso, title, done, done_at: done ? new Date().toISOString() : '', note: '' };
+async function putLog(obj) {
   await store.backend.upsert('Log', obj);
-  const row = store.t.Log.find((x) => x.key === iso);
+  const row = store.t.Log.find((x) => x.key === obj.key);
   if (row) Object.assign(row, obj);
   else store.t.Log.push(obj);
   recompute();
+}
+const isMoved = (key) => String(key).startsWith('M:');
+const logOf = (key) => store.t.Log.find((x) => x.key === key);
+const nowISO = () => new Date().toISOString();
+
+export async function setTaskDone(key, title, done) {
+  const prev = logOf(key);
+  await putLog({ key, date: isMoved(key) ? (prev?.date || key.slice(2)) : key, title, done, done_at: done ? nowISO() : '', note: isMoved(key) ? (prev?.note || '') : '' });
+}
+// Clears a task without doing it. It is not carried over.
+export async function skipTask(key, title) {
+  const prev = logOf(key);
+  await putLog({ key, date: isMoved(key) ? (prev?.date || key.slice(2)) : key, title, done: true, done_at: nowISO(), note: 'skipped' });
+}
+// Pushes a task to a later date. The original day is cleared; a "moved" copy appears on the new date.
+export async function moveTask(key, title, target) {
+  const prev = logOf(key);
+  if (isMoved(key)) { await putLog({ ...prev, date: target, done: false, done_at: '' }); return; }
+  await putLog({ key, date: key, title, done: true, done_at: nowISO(), note: 'moved:' + target });
+  await putLog({ key: 'M:' + key, date: target, title, done: false, done_at: '', note: 'from:' + key });
+}
+export async function undoTask(key) {
+  const prev = logOf(key);
+  if (!prev) return;
+  const oldNote = String(prev.note || '');
+  await putLog({ ...prev, done: false, done_at: '', note: isMoved(key) ? oldNote : '' });
+  if (!isMoved(key) && oldNote.startsWith('moved:')) {
+    const m = logOf('M:' + key);
+    if (m) await putLog({ ...m, done: true, done_at: nowISO(), note: 'cancelled' });
+  }
+}
+export async function setPaused(paused) {
+  await setSetting('paused', paused ? 'true' : 'false');
+  if (!paused) await setSetting('app_start', store.today); // nothing from the paused days carries over
 }
 
 // ---------- budget / content / pending / settings ----------

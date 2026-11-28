@@ -106,14 +106,27 @@ export function taskForDate(plan, anchor, iso) {
   const topic = topics ? topics[mod(cycle, topics.length)] : '';
   const half = Math.max(1, Math.floor(len / 2));
   return {
-    date: iso, idx, cycle, row, topic,
+    date: iso, logKey: iso, idx, cycle, row, topic,
     kind: row.kind,
     dayLabel: `${row.kind === 'driving' ? 'Driving' : 'Off'} day ${(idx % half) + 1} of ${half}`,
     steps: String(row.steps || '').split('|').map((s) => s.replace('{topic}', topic).trim()).filter(Boolean)
   };
 }
 
-export const isDone = (log, iso) => log.some((l) => l.key === iso && l.done);
+export const isDone = (log, key) => log.some((l) => l.key === key && l.done);
+export const logRow = (log, key) => log.find((l) => l.key === key);
+
+// Tasks the user pushed to a later date. They are stored as Log rows keyed "M:<original date>".
+function movedFrom(plan, anchor, l) {
+  const orig = String(l.key).slice(2);
+  return { ...taskForDate(plan, anchor, orig), date: l.date, origDate: orig, logKey: l.key, moved: true };
+}
+export function movedTasks(plan, anchor, log, today) {
+  return log.filter((l) => String(l.key).startsWith('M:') && !l.done && l.date && l.date <= today).map((l) => movedFrom(plan, anchor, l));
+}
+export function movedUpcoming(plan, anchor, log, iso) {
+  return log.filter((l) => String(l.key).startsWith('M:') && !l.done && l.date === iso).map((l) => movedFrom(plan, anchor, l));
+}
 
 // Anything not ticked on a past day is carried over (never skipped).
 export function carriedOver(plan, anchor, startISO, log, today, maxBack = 7) {

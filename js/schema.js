@@ -81,7 +81,8 @@ export const DEFAULT_SETTINGS = {
   app_start: '',
   drive_folder_id: '',
   batch_size: '20',
-  max_touches: '3'
+  max_touches: '3',
+  paused: 'false'
 };
 
 // Stage = where a lead sits right now (worked out by rules.js, not typed in).
