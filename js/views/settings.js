@@ -1,11 +1,39 @@
 import { html } from '../util.js';
-import { store, setSetting, saveCampaign, exportAll, reload, setPaused } from '../store.js';
+import { store, setSetting, saveCampaign, exportAll, reload, setPaused, ruleFor } from '../store.js';
+import { METHODS, CONTENT_KINDS, TASK_RULE_DEFAULTS } from '../schema.js';
 import * as auth from '../auth.js';
 import { actions, app, toast, $$, confirmBox } from '../ui.js';
 import { openImport } from '../modals.js';
 
 const inp = (key, label, type = 'text', hint = '', step = '') => html`
   <label class="field"><span>${label}</span><input type="${type}" ${step ? html`step="${step}"` : ''} data-set="${key}" value="${store.settings[key] ?? ''}">${hint ? html`<small>${hint}</small>` : ''}</label>`;
+
+const ACTIONS = [
+  ['none', 'Just tick it (no data changes)'],
+  ['remember_batch', 'Remember the next batch of leads'],
+  ['mail_batch', 'Mark the batch as mailed (touches +1, dates, mailing rows)'],
+  ['content', 'Add or update a Content row']
+];
+const sel = (idx, f, opts, cur) => html`<select data-rule="${idx}:${f}">${opts.map(([v, l]) => html`<option value="${v}" ${String(cur) === String(v) ? html`selected` : ''}>${l}</option>`)}</select>`;
+const rin = (idx, f, label, cur, type = 'text') => html`<label class="field"><span>${label}</span><input type="${type}" data-rule="${idx}:${f}" value="${cur ?? ''}"></label>`;
+function ruleCard(p) {
+  const idx = Number(p.idx);
+  const r = ruleFor(idx);
+  const camps = [['', '(use the task\'s campaign)'], ...store.t.Campaigns.map((c) => [c.key, c.name])];
+  const parts = [html`<label class="field"><span>When I tap Done</span>${sel(idx, 'action', ACTIONS, r.action)}</label>`];
+  if (r.action === 'remember_batch' || r.action === 'mail_batch') {
+    parts.push(html`<label class="field"><span>Campaign</span>${sel(idx, 'campaign', camps, r.campaign || '')}</label>`, rin(idx, 'count', 'How many leads', r.count, 'number'));
+  }
+  if (r.action === 'mail_batch') {
+    parts.push(html`<label class="field"><span>How it is sent</span>${sel(idx, 'method', METHODS.map((m) => [m, m]), r.method)}</label>`, rin(idx, 'piece', 'Flyer / letter name', r.piece),
+      html`<label class="check"><input type="checkbox" data-rule="${idx}:include_due" ${r.include_due ? html`checked` : ''}> Include follow-ups that are due (before new leads)</label>`);
+  }
+  if (r.action === 'content') {
+    parts.push(html`<label class="field"><span>Kind</span>${sel(idx, 'content_kind', CONTENT_KINDS.map((k) => [k, k]), r.content_kind)}</label>`, rin(idx, 'platform', 'Platform', r.platform), rin(idx, 'title', 'Title (the topic is added for posts)', r.title),
+      rin(idx, 'content_status', 'Status after Done', r.content_status), rin(idx, 'from_status', 'Instead of adding, update the latest item with this status (optional)', r.from_status));
+  }
+  return html`<div class="rulebox" style="border-top:1px solid var(--line2);padding:12px 0"><b>${p.title}</b><small class="muted"> · plan day ${idx + 1}</small>${parts}</div>`;
+}
 
 export function render() {
   const demo = store.backend.kind === 'demo';
@@ -25,6 +53,12 @@ export function render() {
       <div class="btn-row"><button class="btn primary" data-act="saveSettings">Save settings</button></div>
     </section>
     <div class="stack grow1">
+      <section class="card">
+        <h3>What "Done" does for each task</h3>
+        <p class="muted">Each task type has its own rule. Change the first dropdown to switch what Done does, then press Save rules. Every Done shows a confirmation with Undo.</p>
+        ${[...store.t.Plan].sort((a, b) => Number(a.idx) - Number(b.idx)).map(ruleCard)}
+        <div class="btn-row"><button class="btn primary" data-act="saveRules">Save rules</button><button class="btn ghost" data-act="resetRules">Reset to defaults</button></div>
+      </section>
       <section class="card">
         <h3>Daily tasks</h3>
         <p>${store.settings.paused === 'true' ? 'Paused: no task is due and nothing carries over.' : 'Running: one task per day from the 8-day rotation.'}</p>
@@ -63,6 +97,41 @@ actions.saveSettings = async () => {
   } catch (e) {
     toast(e.message, 'err');
   }
+};
+// Switching the action saves right away so the right fields appear.
+document.addEventListener('change', async (e) => {
+  const el = e.target.closest && e.target.closest('[data-rule$=":action"]');
+  if (!el) return;
+  try {
+    const idx = el.dataset.rule.split(':')[0];
+    const merged = { ...ruleFor(Number(idx)), action: el.value };
+    await setSetting('task_rule_' + idx, JSON.stringify(merged));
+    app.render();
+  } catch (err) { toast(err.message, 'err'); }
+});
+const NUM_FIELDS = new Set(['count']);
+actions.saveRules = async () => {
+  try {
+    const byIdx = {};
+    for (const el of $$('[data-rule]')) {
+      const [idx, f] = el.dataset.rule.split(':');
+      const v = el.type === 'checkbox' ? el.checked : NUM_FIELDS.has(f) ? Number(el.value) : el.value;
+      (byIdx[idx] ||= {})[f] = v;
+    }
+    for (const [idx, vals] of Object.entries(byIdx)) {
+      const merged = { ...ruleFor(Number(idx)), ...vals };
+      if (JSON.stringify(merged) !== JSON.stringify(ruleFor(Number(idx)))) await setSetting('task_rule_' + idx, JSON.stringify(merged));
+    }
+    toast('Rules saved', 'ok');
+    app.render();
+  } catch (e) { toast(e.message, 'err'); }
+};
+actions.resetRules = async () => {
+  try {
+    for (const idx of Object.keys(TASK_RULE_DEFAULTS)) if (store.settings['task_rule_' + idx]) await setSetting('task_rule_' + idx, '');
+    toast('Rules reset to the defaults', 'ok');
+    app.render();
+  } catch (e) { toast(e.message, 'err'); }
 };
 actions.refreshData = async () => { try { await reload(); app.render(); toast('Reloaded', 'ok'); } catch (e) { toast(e.message, 'err'); } };
 actions.importAny = () => openImport('restaurants');

@@ -2,8 +2,8 @@ import { html, fmtLong, fmtShort, fmtDow, money, addDays, num, monthOf } from '.
 import { openModal, field } from '../ui.js';
 import { store, view } from '../store.js';
 import { taskForDate, isDone, logRow, movedTasks, movedUpcoming, carriedOver, scoreboard, dueFollowups, suggestion, monthSpend } from '../rules.js';
-import { actions, dot, dueLabel, app, toast } from '../ui.js';
-import { setTaskDone, skipTask, moveTask, undoTask, setPaused } from '../store.js';
+import { actions, dot, dueLabel, app, toast, toastAction } from '../ui.js';
+import { completeTask, skipTask, moveTask, undoTask, setPaused } from '../store.js';
 
 function taskExtras(t) {
   const c = t.row.campaign;
@@ -34,7 +34,7 @@ function taskCard(t, { carried = false } = {}) {
     <div class="task-actions">
       ${done
         ? html`<button class="btn ghost" data-act="undoTask" data-key="${t.logKey}">${doneLabel}</button>`
-        : html`<button class="btn primary" data-act="toggleTask" data-date="${t.logKey}" data-title="${t.row.title}" data-done="1">Mark done</button>
+        : html`<button class="btn primary" data-act="toggleTask" data-date="${t.logKey}" data-title="${t.row.title}" data-idx="${t.idx}" data-topic="${t.topic || ''}">Mark done</button>
                <div class="btn-row"><button class="btn small" data-act="moveTask" data-key="${t.logKey}" data-title="${t.row.title}">Move to later</button><button class="btn small" data-act="skipTask" data-key="${t.logKey}" data-title="${t.row.title}">Skip this time</button></div>`}
       ${carried || t.moved || done ? '' : taskExtras(t)}
     </div>
@@ -106,10 +106,16 @@ export function render() {
 }
 
 actions.toggleTask = async (el) => {
+  const key = el.dataset.date;
+  el.disabled = true; // no double taps
   try {
-    await setTaskDone(el.dataset.date, el.dataset.title, !!el.dataset.done);
+    const r = await completeTask({ key, title: el.dataset.title, idx: Number(el.dataset.idx), topic: el.dataset.topic || '' });
     app.render();
+    const undo = async () => { await undoTask(key); app.render(); toast('Undone. Everything is back as it was.', 'ok'); };
+    if (r.changed) toastAction(r.summary, 'Undo', undo);
+    else toast(r.summary || 'Done ✓', 'ok');
   } catch (e) {
+    el.disabled = false;
     toast(e.message, 'err');
   }
 };

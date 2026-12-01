@@ -1,5 +1,5 @@
 import { html, money, num, monthOf, addDays, fmtShort, parseDate, isoOf } from '../util.js';
-import { store } from '../store.js';
+import { liveMailings, store } from '../store.js';
 import { monthSpend, stampsBoughtAllTime } from '../rules.js';
 import { actions, ui, app, dot } from '../ui.js';
 import { openExpense } from '../modals.js';
@@ -16,10 +16,10 @@ export function render() {
   const [y, m] = ym.split('-').map(Number);
   const target = num(store.settings.monthly_budget, 100);
   const cost = num(store.settings.cost_per_piece, 1.14);
-  const sp = monthSpend(store.t && { mailings: store.t.Mailings, expenses: store.t.Expenses }, ym);
+  const sp = monthSpend(store.t && { mailings: liveMailings(), expenses: store.t.Expenses }, ym);
   const left = target - sp.total;
   const byCamp = store.t.Campaigns.map((c) => {
-    const ms = store.t.Mailings.filter((x) => x.campaign === c.key && monthOf(x.date) === ym);
+    const ms = liveMailings().filter((x) => x.campaign === c.key && monthOf(x.date) === ym);
     const ex = store.t.Expenses.filter((x) => x.campaign === c.key && monthOf(x.date) === ym);
     return { c, pieces: ms.length, spend: ms.reduce((s, x) => s + num(x.cost), 0) + ex.reduce((s, x) => s + num(x.amount), 0) };
   });
