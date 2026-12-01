@@ -51,6 +51,9 @@ export function render() {
       ${inp('batch_size', 'Batch size', 'number', 'How many leads the "next batch" screen shows.', '1')}
       ${inp('home_address', 'Home address', 'text', 'Used by Claude to work out distances when it adds leads.')}
       ${inp('cycle_anchor', 'Cycle start date (Off day 1)', 'date', 'The first day of your 4-off / 4-driving cycle. Change it if your rotation shifts.')}
+      <h3>Campaigns</h3>
+      <p class="muted">Rename a campaign, change its group or colour. Your leads and mailings stay linked.</p>
+      ${store.t.Campaigns.map((c) => html`<div class="gaprow"><input type="text" aria-label="Name" data-camp="${c.key}:name" value="${c.name}"><select aria-label="Group" data-camp="${c.key}:group"><option value="commercial" ${String(c.group).toLowerCase() !== 'residential' ? html`selected` : ''}>Commercial</option><option value="residential" ${String(c.group).toLowerCase() === 'residential' ? html`selected` : ''}>Residential</option></select><input type="color" aria-label="Colour" data-camp="${c.key}:color" value="${c.color || '#5B6376'}"></div>`)}
       <h3>Follow-up gaps (days)</h3>
       <p class="muted">Days from touch 1 to touch 2, and from touch 2 to touch 3.</p>
       ${store.t.Campaigns.map((c) => html`<div class="gaprow"><b>${c.name}</b><input type="number" aria-label="${c.name} gap 1" data-gap="${c.key}:gap1" value="${c.gap1}"><input type="number" aria-label="${c.name} gap 2" data-gap="${c.key}:gap2" value="${c.gap2}"></div>`)}
@@ -95,6 +98,12 @@ actions.saveSettings = async () => {
       const [key, f] = el.dataset.gap.split(':');
       const c = store.t.Campaigns.find((x) => x.key === key);
       if (c && String(c[f]) !== el.value) await saveCampaign(key, { [f]: Number(el.value) });
+    }
+    for (const el of $$('[data-camp]')) {
+      const [key, f] = el.dataset.camp.split(':');
+      const c = store.t.Campaigns.find((x) => x.key === key);
+      const v = f === 'name' ? el.value.trim() : el.value;
+      if (c && v && String(c[f]) !== v) await saveCampaign(key, f === 'group' ? { group: v, unit: v === 'residential' ? 'Units' : '' } : { [f]: v });
     }
     toast('Settings saved', 'ok');
     app.render();
