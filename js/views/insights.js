@@ -34,7 +34,7 @@ export function render() {
     <div class="card stat"><span>Cost per client</span><b>${ins.costPerClient != null ? money(ins.costPerClient) : '–'}</b></div>
   </section>
   <div class="cols">
-    <div class="stack grow1">${table('By touch', ins.byTouch, (k) => k, 'Does the first, second or third mailing get replies?')}${table('By campaign', ins.byCampaign, (k) => camps[k] || k)}</div>
+    <div class="stack grow1">${table('By group', ins.byGroup, (k) => k[0].toUpperCase() + k.slice(1), 'Commercial (businesses) against residential (homes and complexes).')}${table('By touch', ins.byTouch, (k) => k, 'Does the first, second or third mailing get replies?')}${table('By campaign', ins.byCampaign, (k) => camps[k] || k)}</div>
     <div class="stack grow1">${table('By flyer or letter', ins.byPiece, (k) => k, 'Which message works best? Use the same name each time you log it.')}${table('By cuisine / type', ins.byCategory)}${table('By neighbourhood', ins.byArea)}</div>
   </div>
   <p class="muted">A "reply" is any response you logged (interested, call back, client or not interested). The reply is credited to the mailing you chose when you logged it (usually the last one sent). All costs here are mailing cost only (cost per piece × pieces mailed). What you paid for supplies is on the Budget page.</p>`;
