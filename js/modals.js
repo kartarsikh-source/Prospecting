@@ -1,7 +1,7 @@
 // Pop-up forms: log a mailing, log a response, add/edit a lead, import, expense, content.
 import { html, raw, todayISO, parseDelimited, num } from './util.js';
 import { METHODS, RESPONSE_OPTIONS, EXPENSE_CATEGORIES, CONTENT_KINDS } from './schema.js';
-import { store, liveMailings, leadById, logMailing, logResponse, addLead, updateLead, setLeadStatus, addLeads, addExpense, addContent, settingNum, costPerPiece } from './store.js';
+import { store, liveMailings, leadById, logMailing, logResponse, addLead, updateLead, setLeadStatus, addLeads, addExpense, addContent, addCampaign, settingNum, costPerPiece } from './store.js';
 import { rowsToLeads } from './rules.js';
 import { openModal, field, optionList, prepFile, toast, app, campName } from './ui.js';
 
@@ -161,6 +161,24 @@ export function openContentForm() {
       if (!String(fd.get('title')).trim()) throw new Error('Add a topic or title.');
       await addContent(Object.fromEntries(fd.entries()));
       toast('Added', 'ok');
+      app.render();
+    }
+  });
+}
+
+export function openCampaignForm() {
+  openModal({
+    title: 'Add a campaign',
+    body: html`
+      ${field('Name', html`<input name="name" placeholder="e.g. Daycares" required>`)}
+      ${field('Group', html`<select name="group"><option value="commercial">Commercial (businesses)</option><option value="residential">Residential (homes and complexes)</option></select>`)}
+      ${field('Colour', html`<input type="color" name="color" value="#2F5BEA">`)}
+      ${field('Days from touch 1 to touch 2', html`<input type="number" min="1" name="gap1" placeholder="blank = 90 commercial, 42 residential">`)}
+      ${field('Days from touch 2 to touch 3', html`<input type="number" min="1" name="gap2" placeholder="blank = 90 commercial, 93 residential">`)}`,
+    onSubmit: async (fd) => {
+      const c = await addCampaign({ name: fd.get('name'), group: fd.get('group'), color: fd.get('color'), gap1: fd.get('gap1'), gap2: fd.get('gap2') });
+      toast('Campaign added', 'ok');
+      location.hash = '#/c/' + c.key;
       app.render();
     }
   });

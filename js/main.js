@@ -4,6 +4,7 @@ import * as auth from './auth.js';
 import { SheetsBackend } from './google.js';
 import { LocalBackend } from './local.js';
 import { store, init, reload, leadById, setLeadStatus } from './store.js';
+import { openCampaignForm } from './modals.js';
 import { actions, app, ui, $, $$, toast, hydrateFiles, closeModal } from './ui.js';
 import * as dashboard from './views/dashboard.js';
 import * as campaign from './views/campaign.js';
@@ -30,6 +31,17 @@ const parse = () => {
 function navItem(href, label, color, count, active) {
   return html`<a class="nav-item ${active ? 'active' : ''}" href="${href}"><span class="dot" style="background:${color}"></span><span class="grow">${label}</span>${count ? html`<span class="count">${count}</span>` : ''}</a>`;
 }
+// Sidebar order: Commercial, then Residential, then any other group you add.
+const GROUP_ORDER = ['commercial', 'residential'];
+function groupsOf(camps) {
+  const g = {};
+  for (const c of camps) (g[String(c.group || 'commercial').toLowerCase()] ||= []).push(c);
+  return Object.entries(g).sort((a, b) => {
+    const ia = GROUP_ORDER.indexOf(a[0]), ib = GROUP_ORDER.indexOf(b[0]);
+    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a[0].localeCompare(b[0]);
+  });
+}
+actions.addCampaign = () => openCampaignForm();
 function shell(r, inner) {
   const activeCamp = r.name === 'c' || r.name === 'batch' ? r.arg : r.name === 'lead' ? (leadById(r.arg) || {}).campaign : '';
   const dueN = store.enriched.filter((l) => l.stage === 'due').length;
@@ -41,8 +53,9 @@ function shell(r, inner) {
     <nav class="side" aria-label="Main">
       <div class="brand">Surrey Prospecting</div>
       ${navItem('#/', 'Dashboard', '#2F5BEA', '', r.name === 'dashboard')}
-      <div class="nav-label">CAMPAIGNS</div>
-      ${store.t.Campaigns.map((c) => navItem('#/c/' + c.key, c.name, c.color, n(c.key), activeCamp === c.key))}
+      ${groupsOf(store.t.Campaigns).map(([g, cs]) => html`<div class="nav-label">${g.toUpperCase()}</div>
+      ${cs.map((c) => navItem('#/c/' + c.key, c.name, c.color, n(c.key), activeCamp === c.key))}`)}
+      <button class="btn ghost small" data-act="addCampaign">+ Add campaign</button>
       <div class="nav-label">WORK</div>
       ${navItem('#/followups', 'Follow-ups', '#5B6376', dueN, r.name === 'followups')}
       ${navItem('#/pending', 'Pending leads', '#5B6376', pendN, r.name === 'pending')}

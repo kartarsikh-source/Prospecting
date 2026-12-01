@@ -351,6 +351,22 @@ export async function setSetting(key, value) {
   recompute();
 }
 
+export const GROUP_GAPS = { commercial: [90, 90], residential: [42, 93] };
+// Add a campaign without touching code. Blank gaps use the group default (commercial 90/90, residential 42/93).
+export async function addCampaign({ name, group, color, gap1, gap2 }) {
+  const nm = String(name || '').trim();
+  if (!nm) throw new Error('Enter a name.');
+  const base = nm.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'campaign';
+  let key = base, i = 2;
+  while ((store.t.Campaigns || []).some((c) => c.key === key)) key = base + '-' + i++;
+  const g = String(group || 'commercial').toLowerCase();
+  const d = GROUP_GAPS[g] || GROUP_GAPS.commercial;
+  const n = (v, dflt) => (v === '' || v == null || !(Number(v) > 0) ? dflt : Number(v));
+  const row = { key, name: nm, color: color || '#5B6376', group: g, gap1: n(gap1, d[0]), gap2: n(gap2, d[1]), unit: g === 'residential' ? 'Units' : '' };
+  await add('Campaigns', [row]);
+  return row;
+}
+
 export async function saveCampaign(key, p) {
   await patch('Campaigns', key, p);
 }

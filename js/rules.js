@@ -231,6 +231,7 @@ export function insights(st, enriched) {
     if (!firstResp[a.lead_id] || a.date < firstResp[a.lead_id]) { firstResp[a.lead_id] = a.date; chosen[a.lead_id] = a.mailing_id || ''; }
   }
   const rows = [];
+  const groupOf = Object.fromEntries((st.campaigns || []).map((c) => [c.key, String(c.group || 'commercial').toLowerCase()]));
   for (const l of enriched) {
     let attributed = null;
     if (l.replied && l.mailings.length) {
@@ -244,7 +245,7 @@ export function insights(st, enriched) {
       const isA = attributed && attributed.id === m.id;
       rows.push({
         touch: m.touch_no ? 'Touch ' + m.touch_no : 'Touch ' + (i + 1),
-        piece: m.piece, campaign: l.campaign, category: l.category, area: l.area,
+        piece: m.piece, campaign: l.campaign, group: groupOf[l.campaign] || 'commercial', category: l.category, area: l.area,
         cost: num(m.cost), replied: !!isA, positive: !!isA && l.positive, client: !!isA && l.stage === 'client'
       });
     });
@@ -261,6 +262,7 @@ export function insights(st, enriched) {
     costPerClient: clients ? mailCost / clients : null,
     byTouch: groupStats(rows, (r) => r.touch).sort((a, b) => a.key.localeCompare(b.key)),
     byPiece: groupStats(rows, (r) => r.piece),
+    byGroup: groupStats(rows, (r) => r.group),
     byCampaign: groupStats(rows, (r) => r.campaign),
     byCategory: groupStats(rows, (r) => r.category),
     byArea: groupStats(rows, (r) => r.area)
