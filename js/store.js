@@ -1,7 +1,7 @@
 // The app's data layer: holds everything in memory, writes changes through to the backend
 // (Google Sheet or demo storage), and keeps the derived values (stages, due dates) up to date.
 import { KEY, ID_PREFIX, DEFAULT_CAMPAIGNS, DEFAULT_PLAN, DEFAULT_SETTINGS, TASK_RULE_DEFAULTS } from './schema.js';
-import { enrich, nextBatch, dueFollowups } from './rules.js';
+import { enrich, nextBatch, dueFollowups, supplyLedger } from './rules.js';
 import { uid, todayISO, normName, num } from './util.js';
 
 export const store = {
@@ -34,6 +34,11 @@ export function recompute() {
 export const campaignOf = (key) => (store.t.Campaigns || []).find((c) => c.key === key);
 export const leadById = (id) => store.enriched.find((l) => l.id === id);
 export const settingNum = (k, d = 0) => num(store.settings[k], d);
+// What one mailed piece costs: the sum of the supply averages (stamp + paper + envelope + ink). Falls back to the Settings value if no supplies are logged.
+export function costPerPiece() {
+  const L = supplyLedger(view());
+  return L.perPiece > 0 ? Math.round(L.perPiece * 10000) / 10000 : settingNum('cost_per_piece', 1.14);
+}
 
 export async function init(backend) {
   store.backend = backend;
@@ -277,7 +282,7 @@ export async function completeTask({ key, title, idx, topic }) {
         return { id, prev: { touches: num(r.touches), last_mailed: r.last_mailed || '', next_followup: r.next_followup || '', status: r.status || 'new' } };
       });
       const lastPiece = (liveMailings().filter((m) => m.campaign === camp && m.piece).slice(-1)[0] || {}).piece || '';
-      const mailings = await logMailing({ leadIds: ids, date: today, piece: rule.piece || lastPiece, method: rule.method || 'Canada Post', cost: settingNum('cost_per_piece', 0), notes: 'Logged by Done' });
+      const mailings = await logMailing({ leadIds: ids, date: today, piece: rule.piece || lastPiece, method: rule.method || 'Canada Post', cost: costPerPiece(), notes: 'Logged by Done' });
       fx.mailings = mailings.map((m) => m.id);
       const nxt = leadById(ids[0]);
       summary = `Marked ${ids.length} ${campName} as mailed (touch ${nxt ? nxt.touches : 1}). Next follow-up ${nxt && nxt.next ? nxt.next : 'not set'}.`;
@@ -317,7 +322,7 @@ export async function setPaused(paused) {
 }
 
 // ---------- budget / content / pending / settings ----------
-export const addExpense = (e) => add('Expenses', [{ date: e.date, category: e.category, qty: e.qty === '' ? null : num(e.qty), amount: num(e.amount), campaign: e.campaign || '', note: e.note || '' }]);
+export const addExpense = (e) => add('Expenses', [{ date: e.date, category: e.category, qty: e.qty === '' || e.qty == null ? null : num(e.qty), amount: e.amount === '' || e.amount == null ? null : num(e.amount), campaign: e.campaign || '', note: e.note || '' }]);
 export const addContent = (c) => add('Content', [{ date: c.date, kind: c.kind, platform: c.platform || '', title: c.title, status: c.status || 'planned', note: c.note || '' }]);
 export const setContentStatus = (id, status) => patch('Content', id, { status });
 

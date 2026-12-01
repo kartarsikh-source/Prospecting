@@ -140,18 +140,63 @@ export function carriedOver(plan, anchor, startISO, log, today, maxBack = 7) {
 }
 
 // ---------- money ----------
+// SPENT = money actually paid out (purchases only). The cost on each mailing is an ALLOCATION used for insights; it is never added to spend.
+export const SUPPLIES = [
+  { key: 'stamps', cat: 'Stamps', label: 'Stamps' },
+  { key: 'paper', cat: 'Paper', label: 'Paper' },
+  { key: 'envelopes', cat: 'Envelopes', label: 'Envelopes' },
+  { key: 'ink', cat: 'Ink', label: 'Ink' }
+];
+// Stock you already had before using the app: counts toward what you have and its average cost, but is not spending.
+export const isOpening = (e) => /^opening stock/i.test(String(e.note || ''));
+const catIs = (e, c) => String(e.category || '').toLowerCase() === c.toLowerCase();
+const hasAmount = (e) => e.amount !== null && e.amount !== undefined && e.amount !== '';
+const sumOf = (arr, f) => arr.reduce((s, x) => s + num(f(x)), 0);
+
+// Per supply: bought, used, left, average unit cost. Cost per piece = the sum of the averages.
+// Method "weighted" (default) = total paid / total quantity bought. Method "latest" = price of the most recent purchase.
+export function supplyLedger(st) {
+  const settings = st.settings || {};
+  const method = settings.avg_method === 'latest' ? 'latest' : 'weighted';
+  const pieces = st.mailings.length;
+  const rows = SUPPLIES.map((sp) => {
+    const ex = st.expenses.filter((e) => catIs(e, sp.cat)).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    const bought = sumOf(ex, (e) => e.qty);
+    const priced = ex.filter((e) => num(e.qty) > 0 && hasAmount(e));
+    const pq = sumOf(priced, (e) => e.qty);
+    const pa = sumOf(priced, (e) => e.amount);
+    let avg = pq ? pa / pq : null;
+    if (method === 'latest' && priced.length) { const l = priced[priced.length - 1]; avg = num(l.amount) / num(l.qty); }
+    const usesPer = num(settings['uses_per_piece_' + sp.key], 1);
+    const used = pieces * usesPer;
+    return {
+      ...sp, bought, used, left: bought - used, avg, usesPer, tracked: bought > 0, unpriced: bought - pq,
+      paid: sumOf(ex.filter((e) => !isOpening(e)), (e) => e.amount), perPiece: avg == null ? 0 : avg * usesPer
+    };
+  });
+  const active = rows.filter((r) => r.tracked && r.usesPer > 0);
+  let limiting = null;
+  for (const r of active) if (!limiting || r.left / r.usesPer < limiting.left / limiting.usesPer) limiting = r;
+  return {
+    rows, method, pieces, limiting,
+    perPiece: active.reduce((s, r) => s + r.perPiece, 0),
+    piecesLeft: limiting ? Math.max(0, Math.floor(limiting.left / limiting.usesPer)) : null,
+    missingPrice: active.filter((r) => r.avg == null).map((r) => r.label)
+  };
+}
+
 export function monthSpend(st, ym) {
   const m = st.mailings.filter((x) => monthOf(x.date) === ym);
-  const e = st.expenses.filter((x) => monthOf(x.date) === ym);
-  const mailCost = m.reduce((s, x) => s + num(x.cost), 0);
-  const other = e.reduce((s, x) => s + num(x.amount), 0);
+  const purchases = st.expenses.filter((e) => monthOf(e.date) === ym && !isOpening(e));
+  const spent = sumOf(purchases, (e) => e.amount);
+  const allocated = sumOf(m, (x) => x.cost);
   return {
-    mailCost, other, total: mailCost + other, pieces: m.length,
-    stamps: e.filter((x) => String(x.category).toLowerCase() === 'stamps').reduce((s, x) => s + num(x.qty), 0)
+    total: spent, spent, other: spent, mailCost: allocated, allocated, pieces: m.length,
+    stamps: purchases.filter((x) => catIs(x, 'stamps')).reduce((s, x) => s + num(x.qty), 0)
   };
 }
 export const stampsBoughtAllTime = (st) =>
-  st.expenses.filter((x) => String(x.category).toLowerCase() === 'stamps').reduce((s, x) => s + num(x.qty), 0);
+  st.expenses.filter((x) => catIs(x, 'stamps')).reduce((s, x) => s + num(x.qty), 0);
 
 // ---------- insights ----------
 function groupStats(rows, keyFn) {

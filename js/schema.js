@@ -118,5 +118,5 @@ export const RESPONSE_OPTIONS = [
 export const RESPONSE_LABEL = Object.fromEntries(RESPONSE_OPTIONS.map((o) => [o.v, o.l]));
 
 export const METHODS = ['Canada Post', 'Hand drop', 'Email', 'Other'];
-export const EXPENSE_CATEGORIES = ['Stamps', 'Printing', 'Envelopes', 'Other'];
+export const EXPENSE_CATEGORIES = ['Stamps', 'Paper', 'Envelopes', 'Ink', 'Printing', 'Other']; // the first four are supplies; Printing (at a shop) and Other are plain spending
 export const CONTENT_KINDS = ['Residential post', 'Commercial post', 'Short', 'Other'];

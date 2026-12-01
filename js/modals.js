@@ -1,7 +1,7 @@
 // Pop-up forms: log a mailing, log a response, add/edit a lead, import, expense, content.
 import { html, raw, todayISO, parseDelimited, num } from './util.js';
 import { METHODS, RESPONSE_OPTIONS, EXPENSE_CATEGORIES, CONTENT_KINDS } from './schema.js';
-import { store, liveMailings, leadById, logMailing, logResponse, addLead, updateLead, setLeadStatus, addLeads, addExpense, addContent, settingNum } from './store.js';
+import { store, liveMailings, leadById, logMailing, logResponse, addLead, updateLead, setLeadStatus, addLeads, addExpense, addContent, settingNum, costPerPiece } from './store.js';
 import { rowsToLeads } from './rules.js';
 import { openModal, field, optionList, prepFile, toast, app, campName } from './ui.js';
 
@@ -23,7 +23,7 @@ export function openLogMailing(leadIds, title = 'Log a mailing') {
       ${field('Date mailed', html`<input type="date" name="date" value="${todayISO()}" required>`)}
       ${field('Which flyer or letter was it?', html`<input name="piece" list="pieceList" value="${prev ? prev.piece : ''}" placeholder="e.g. Restaurant flyer v2" required><datalist id="pieceList">${pieces.map((p) => html`<option value="${p}">`)}</datalist>`, 'Use the same name each time so Insights can compare them.')}
       ${field('How was it sent?', html`<select name="method">${optionList(METHODS, prev ? prev.method : 'Canada Post')}</select>`)}
-      ${field('Cost per piece ($)', html`<input type="number" step="0.01" min="0" name="cost" value="${settingNum('cost_per_piece', 1.14)}">`)}
+      ${field('Cost per piece ($)', html`<input type="number" step="0.01" min="0" name="cost" value="${costPerPiece()}">`, 'Worked out from your supplies (stamp + paper + envelope + ink averages).')}
       ${field('Copy of what you sent (optional)', html`<input type="file" name="file" accept="image/*,application/pdf">`, leads.length > 1 ? 'The same copy is saved against each lead.' : 'A photo or PDF, saved to your Google Drive.')}
       ${field('Notes (optional)', html`<input name="notes">`)}
       ${skip.length ? html`<label class="check"><input type="checkbox" name="skip" checked> Skip ${skip.length} that already replied or finished all touches</label>` : ''}`,
@@ -120,19 +120,27 @@ export function openImport(campaign) {
 }
 
 export function openExpense() {
+  const supply = new Set(['Stamps', 'Paper', 'Envelopes', 'Ink']);
   openModal({
-    title: 'Add an expense',
+    title: 'Log a purchase',
     body: html`
       ${field('Date', html`<input type="date" name="date" value="${todayISO()}" required>`)}
-      ${field('What was it?', html`<select name="category">${optionList(EXPENSE_CATEGORIES, 'Stamps')}</select>`)}
-      ${field('Quantity (stamps bought, etc.)', html`<input type="number" name="qty">`)}
-      ${field('Total cost ($)', html`<input type="number" step="0.01" min="0" name="amount" required>`)}
+      ${field('What did you buy?', html`<select name="category">${optionList(EXPENSE_CATEGORIES.map((c) => ({ v: c, l: c === 'Printing' ? 'Printing at a shop' : c })), 'Stamps')}</select>`)}
+      ${field('Quantity', html`<input type="number" step="any" min="0" name="qty">`, 'Stamps, sheets or envelopes. For ink, how many flyers it will print (your estimate). Not needed for Printing or Other.')}
+      ${field('Total paid ($)', html`<input type="number" step="0.01" min="0" name="amount">`, 'Leave blank if you do not know what it cost.')}
       ${field('Campaign (optional)', html`<select name="campaign"><option value="">All campaigns</option>${optionList(store.t.Campaigns.map((c) => ({ v: c.key, l: c.name })), '')}</select>`)}
-      ${field('Note', html`<input name="note">`)}`,
+      ${field('Note', html`<input name="note">`)}
+      <label class="check"><input type="checkbox" name="opening"> This is stock I already had before using the app (not new spending)</label>`,
     onSubmit: async (fd) => {
-      if (!(num(fd.get('amount')) > 0)) throw new Error('Enter the total cost.');
-      await addExpense(Object.fromEntries(fd.entries()));
-      toast('Expense added', 'ok');
+      const cat = String(fd.get('category'));
+      const q = fd.get('qty');
+      const amt = fd.get('amount');
+      if (supply.has(cat) && !(num(q) > 0)) throw new Error('Enter the quantity.');
+      if (!supply.has(cat) && amt === '') throw new Error('Enter the total paid.');
+      const opening = !!fd.get('opening');
+      const note = [opening ? 'Opening stock (not counted as spending)' : '', String(fd.get('note') || '').trim()].filter(Boolean).join(' - ');
+      await addExpense({ date: fd.get('date'), category: cat, qty: q, amount: amt, campaign: fd.get('campaign'), note });
+      toast('Purchase logged', 'ok');
       app.render();
     }
   });
