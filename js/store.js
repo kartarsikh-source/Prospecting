@@ -149,9 +149,10 @@ export async function logMailing({ leadIds, date, piece, method, cost, notes, fi
   }
   const mailings = leadIds.map((id) => {
     const l = leadById(id);
+    const fl = fileId ? null : flyerFor(l.campaign, l.touches + 1); // no photo given: link the generic flyer for this touch
     return {
       lead_id: id, lead_name: l.name, campaign: l.campaign, date, touch_no: l.touches + 1, piece: piece || '',
-      method: method || '', cost: num(cost), file_id: fileId, file_name: fileName, notes: notes || ''
+      method: method || '', cost: num(cost), file_id: fileId || (fl ? fl.id : ''), file_name: fileName || (fl ? fl.name : ''), notes: notes || ''
     };
   });
   await add('Mailings', mailings);
@@ -365,6 +366,22 @@ export async function addCampaign({ name, group, color, gap1, gap2 }) {
   const row = { key, name: nm, color: color || '#5B6376', group: g, gap1: n(gap1, d[0]), gap2: n(gap2, d[1]), unit: g === 'residential' ? 'Units' : '' };
   await add('Campaigns', [row]);
   return row;
+}
+
+// Generic flyer template for a campaign and touch. The PDF is uploaded once in Settings; its Drive id lives in Settings (flyer_<campaign>_<touch>).
+export function flyerFor(camp, touch) {
+  const id = store.settings['flyer_' + camp + '_' + touch];
+  if (!id) return null;
+  const name = store.settings['flyer_' + camp + '_' + touch + '_name'] || 'flyer.pdf';
+  return { id, name, piece: name.replace(/\.pdf$/i, '') };
+}
+export async function setFlyer(camp, touch, blob) {
+  const c = campaignOf(camp);
+  const name = `${c ? c.name : camp} - Touch ${touch} - generic flyer.pdf`;
+  const f = await uploadFile(blob, name);
+  await setSetting('flyer_' + camp + '_' + touch, f.id);
+  await setSetting('flyer_' + camp + '_' + touch + '_name', name);
+  return f;
 }
 
 export async function saveCampaign(key, p) {

@@ -1,7 +1,7 @@
 // Pop-up forms: log a mailing, log a response, add/edit a lead, import, expense, content.
 import { html, raw, todayISO, parseDelimited, num } from './util.js';
 import { METHODS, RESPONSE_OPTIONS, EXPENSE_CATEGORIES, CONTENT_KINDS } from './schema.js';
-import { store, liveMailings, leadById, logMailing, logResponse, addLead, updateLead, setLeadStatus, addLeads, addExpense, addContent, addCampaign, settingNum, costPerPiece } from './store.js';
+import { store, liveMailings, leadById, logMailing, logResponse, addLead, updateLead, setLeadStatus, addLeads, addExpense, addContent, addCampaign, settingNum, costPerPiece, flyerFor } from './store.js';
 import { rowsToLeads } from './rules.js';
 import { openModal, field, optionList, prepFile, toast, app, campName } from './ui.js';
 
@@ -21,7 +21,7 @@ export function openLogMailing(leadIds, title = 'Log a mailing') {
     body: html`
       <p class="muted"><strong>${leads.length}</strong> ${leads.length === 1 ? 'lead' : 'leads'}: ${names}</p>
       ${field('Date mailed', html`<input type="date" name="date" value="${todayISO()}" required>`)}
-      ${field('Which flyer or letter was it?', html`<input name="piece" list="pieceList" value="${prev ? prev.piece : ''}" placeholder="e.g. Restaurant flyer v2" required><datalist id="pieceList">${pieces.map((p) => html`<option value="${p}">`)}</datalist>`, 'Use the same name each time so Insights can compare them.')}
+      ${field('Which flyer or letter was it?', html`<input name="piece" list="pieceList" value="${(flyerFor(camp, leads[0].touches + 1) || {}).piece || (prev ? prev.piece : '')}" placeholder="e.g. Restaurant flyer v2" required><datalist id="pieceList">${pieces.map((p) => html`<option value="${p}">`)}</datalist>`, 'Use the same name each time so Insights can compare them.')}
       ${field('How was it sent?', html`<select name="method">${optionList(METHODS, prev ? prev.method : 'Canada Post')}</select>`)}
       ${field('Cost per piece ($)', html`<input type="number" step="0.01" min="0" name="cost" value="${costPerPiece()}">`, 'Worked out from your supplies (stamp + paper + envelope + ink averages).')}
       ${field('Copy of what you sent (optional)', html`<input type="file" name="file" accept="image/*,application/pdf">`, leads.length > 1 ? 'The same copy is saved against each lead.' : 'A photo or PDF, saved to your Google Drive.')}
