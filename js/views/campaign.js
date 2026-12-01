@@ -13,7 +13,7 @@ const BOARD = [
   { key: 'closed', label: 'Closed', stages: ['closed', 'complete'] }
 ];
 
-const S = (key) => (ui.camp[key] ||= { mode: 'table', search: '', category: '', stage: '', area: '', sort: 'distance', sel: new Set() });
+const S = (key) => (ui.camp[key] ||= { mode: 'table', search: '', category: '', stage: '', area: '', sort: 'added', sel: new Set() });
 
 function list(key, s) {
   let ls = store.enriched.filter((l) => l.campaign === key);
@@ -22,15 +22,25 @@ function list(key, s) {
   if (s.category) ls = ls.filter((l) => l.category === s.category);
   if (s.area) ls = ls.filter((l) => l.area === s.area);
   if (s.stage) ls = ls.filter((l) => l.stage === s.stage);
-  const nul = (v) => (v === null || v === undefined || v === '' ? Infinity : v);
+  // Default order = the order leads were added: `created` date, then their row in the sheet. Nothing else moves them.
+  const added = (a, b) => String(a.created || '').localeCompare(String(b.created || '')) || (a._row || 0) - (b._row || 0);
+  const hasDist = (l) => l.distance_km !== null && l.distance_km !== undefined && l.distance_km !== '';
   const by = {
-    distance: (a, b) => nul(a.distance_km) - nul(b.distance_km),
+    added,
     name: (a, b) => a.name.localeCompare(b.name),
     category: (a, b) => String(a.category).localeCompare(String(b.category)) || a.name.localeCompare(b.name),
     due: (a, b) => (a.stage === 'due' ? 0 : 1) - (b.stage === 'due' ? 0 : 1) || String(a.next || '9999').localeCompare(String(b.next || '9999')),
     last: (a, b) => String(b.last).localeCompare(String(a.last))
   };
-  return ls.sort(by[s.sort] || by.distance);
+  // Every sort falls back to "order added" for ties, so the list never reshuffles.
+  ls.sort((a, b) => (by[s.sort] || added)(a, b) || added(a, b));
+  if (s.sort === 'distance') {
+    // Nearest first for leads that have a distance; leads without one keep their place in the list (they never drop to the bottom).
+    const sorted = ls.filter(hasDist).sort((a, b) => a.distance_km - b.distance_km || added(a, b));
+    let i = 0;
+    ls = ls.map((l) => (hasDist(l) ? sorted[i++] : l));
+  }
+  return ls;
 }
 
 export function render(r) {
@@ -99,7 +109,7 @@ export function render(r) {
     <select data-filter="category" data-camp="${key}" aria-label="Category"><option value="">${c.group === 'residential' ? 'Type' : 'Cuisine'}: all</option>${optionList(cats, s.category)}</select>
     <select data-filter="area" data-camp="${key}" aria-label="Area"><option value="">Area: all</option>${optionList(areas, s.area)}</select>
     <select data-filter="stage" data-camp="${key}" aria-label="Status"><option value="">Status: all</option>${optionList(Object.entries(STAGES).map(([v, o]) => ({ v, l: o.label })), s.stage)}</select>
-    <select data-filter="sort" data-camp="${key}" aria-label="Sort"><option value="distance" ${s.sort === 'distance' ? raw('selected') : ''}>Sort: nearest first</option><option value="name" ${s.sort === 'name' ? raw('selected') : ''}>Sort: name</option><option value="category" ${s.sort === 'category' ? raw('selected') : ''}>Sort: cuisine / type</option><option value="due" ${s.sort === 'due' ? raw('selected') : ''}>Sort: due first</option><option value="last" ${s.sort === 'last' ? raw('selected') : ''}>Sort: last mailed</option></select>
+    <select data-filter="sort" data-camp="${key}" aria-label="Sort"><option value="added" ${s.sort === 'added' ? raw('selected') : ''}>Sort: order added</option><option value="distance" ${s.sort === 'distance' ? raw('selected') : ''}>Sort: nearest first</option><option value="name" ${s.sort === 'name' ? raw('selected') : ''}>Sort: name</option><option value="category" ${s.sort === 'category' ? raw('selected') : ''}>Sort: cuisine / type</option><option value="due" ${s.sort === 'due' ? raw('selected') : ''}>Sort: due first</option><option value="last" ${s.sort === 'last' ? raw('selected') : ''}>Sort: last mailed</option></select>
   </div>
   ${sel.length ? html`<div class="selbar"><b>${sel.length} selected</b><button class="btn primary" data-act="logSel" data-camp="${key}">Log mailing</button><button class="btn" data-act="printSel" data-camp="${key}">Print addresses</button><button class="btn ghost" data-act="clearSel" data-camp="${key}">Clear</button></div>` : ''}
   ${s.mode === 'board' ? board : table}`;
