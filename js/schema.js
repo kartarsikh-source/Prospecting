@@ -8,7 +8,7 @@ export const TABS = {
     'status', 'touches', 'last_mailed', 'next_followup', 'response', 'notes', 'source', 'created', 'archived'
   ],
   Mailings: ['id', 'lead_id', 'lead_name', 'campaign', 'date', 'touch_no', 'piece', 'method', 'cost', 'file_id', 'file_name', 'notes', 'created'],
-  Activity: ['id', 'lead_id', 'lead_name', 'date', 'type', 'status', 'text', 'mailing_id', 'created'],
+  Activity: ['id', 'lead_id', 'lead_name', 'date', 'type', 'status', 'text', 'mailing_id', 'created', 'cost_to_reply', 'touch_no'],
   Pending: ['id', 'campaign', 'name', 'category', 'area', 'address', 'phone', 'owner', 'units', 'distance_km', 'source', 'note', 'found', 'state'],
   Log: ['key', 'date', 'title', 'done', 'done_at', 'note'],
   Expenses: ['id', 'date', 'category', 'qty', 'amount', 'campaign', 'note'],
@@ -27,7 +27,7 @@ export const KEY = {
 export const TYPES = {
   Leads: { units: 'num', distance_km: 'num', touches: 'num', last_mailed: 'date', next_followup: 'date', created: 'date', archived: 'bool' },
   Mailings: { touch_no: 'num', cost: 'num', date: 'date', created: 'date' },
-  Activity: { date: 'date', created: 'date' },
+  Activity: { date: 'date', created: 'date', cost_to_reply: 'num', touch_no: 'num' },
   Pending: { units: 'num', distance_km: 'num', found: 'date' },
   Log: { date: 'date', done: 'bool' },
   Expenses: { date: 'date', qty: 'num', amount: 'num' },

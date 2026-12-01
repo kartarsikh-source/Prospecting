@@ -203,22 +203,32 @@ function groupStats(rows, keyFn) {
   const g = {};
   for (const r of rows) {
     const k = keyFn(r) || '(none)';
-    const o = (g[k] ||= { key: k, mailings: 0, replies: 0, positives: 0, cost: 0 });
+    const o = (g[k] ||= { key: k, mailings: 0, replies: 0, positives: 0, clients: 0, cost: 0 });
     o.mailings++;
     o.cost += r.cost;
     if (r.replied) o.replies++;
     if (r.positive) o.positives++;
+    if (r.client) o.clients++;
   }
   return Object.values(g)
-    .map((o) => ({ ...o, rate: o.mailings ? o.replies / o.mailings : 0, costPerReply: o.replies ? o.cost / o.replies : null }))
+    .map((o) => ({
+      ...o, rate: o.mailings ? o.replies / o.mailings : 0,
+      costPerReply: o.replies ? o.cost / o.replies : null, costPerClient: o.clients ? o.cost / o.clients : null
+    }))
     .sort((a, b) => b.mailings - a.mailings);
 }
 
+// Cost on one lead's mailings, with a running total after each one. mailings must be oldest first.
+export function costTrail(mailings) {
+  let run = 0;
+  return mailings.map((m) => { run += num(m.cost); return { m, cost: num(m.cost), total: run }; });
+}
+
 export function insights(st, enriched) {
-  const firstResp = {};
+  const firstResp = {}, chosen = {};
   for (const a of st.activity) {
     if (a.type !== 'response') continue;
-    if (!firstResp[a.lead_id] || a.date < firstResp[a.lead_id]) firstResp[a.lead_id] = a.date;
+    if (!firstResp[a.lead_id] || a.date < firstResp[a.lead_id]) { firstResp[a.lead_id] = a.date; chosen[a.lead_id] = a.mailing_id || ''; }
   }
   const rows = [];
   for (const l of enriched) {
@@ -227,25 +237,28 @@ export function insights(st, enriched) {
       const rd = firstResp[l.id] || '';
       const before = rd ? l.mailings.filter((m) => m.date <= rd) : [];
       attributed = (before.length ? before : l.mailings)[(before.length ? before : l.mailings).length - 1];
+      const pick = chosen[l.id] && l.mailings.find((m) => m.id === chosen[l.id]);
+      if (pick) attributed = pick;
     }
     l.mailings.forEach((m, i) => {
       const isA = attributed && attributed.id === m.id;
       rows.push({
         touch: m.touch_no ? 'Touch ' + m.touch_no : 'Touch ' + (i + 1),
         piece: m.piece, campaign: l.campaign, category: l.category, area: l.area,
-        cost: num(m.cost), replied: !!isA, positive: !!isA && l.positive
+        cost: num(m.cost), replied: !!isA, positive: !!isA && l.positive, client: !!isA && l.stage === 'client'
       });
     });
   }
+  // Insights use MAILING cost only (cost per piece x pieces). What you paid for supplies lives on the Budget page.
   const mailCost = rows.reduce((s, r) => s + r.cost, 0);
-  const otherCost = st.expenses.reduce((s, x) => s + num(x.amount), 0);
   const replies = enriched.filter((l) => l.replied).length;
   const positives = enriched.filter((l) => l.positive).length;
-  const spend = mailCost + otherCost;
+  const clients = enriched.filter((l) => l.stage === 'client').length;
   return {
-    mailings: rows.length, spend, mailCost, otherCost, replies, positives,
-    costPerReply: replies ? spend / replies : null,
-    costPerPositive: positives ? spend / positives : null,
+    mailings: rows.length, spend: mailCost, mailCost, replies, positives, clients,
+    costPerReply: replies ? mailCost / replies : null,
+    costPerPositive: positives ? mailCost / positives : null,
+    costPerClient: clients ? mailCost / clients : null,
     byTouch: groupStats(rows, (r) => r.touch).sort((a, b) => a.key.localeCompare(b.key)),
     byPiece: groupStats(rows, (r) => r.piece),
     byCampaign: groupStats(rows, (r) => r.campaign),

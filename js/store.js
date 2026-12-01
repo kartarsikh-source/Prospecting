@@ -165,10 +165,18 @@ export async function logMailing({ leadIds, date, piece, method, cost, notes, fi
   return mailings;
 }
 
-export async function logResponse(leadId, { date, status, text }) {
+export async function logResponse(leadId, { date, status, text, mailingId }) {
   const l = leadById(leadId);
-  const lastM = l.mailings[l.mailings.length - 1];
-  await add('Activity', [{ lead_id: leadId, lead_name: l.name, date, type: 'response', status, text: text || '', mailing_id: lastM ? lastM.id : '' }]);
+  // the reply is credited to the chosen mailing, or else the last one sent on or before the reply date
+  let idx = mailingId ? l.mailings.findIndex((m) => m.id === mailingId) : -1;
+  if (idx < 0) for (let i = l.mailings.length - 1; i >= 0; i--) if (!date || l.mailings[i].date <= date) { idx = i; break; }
+  if (idx < 0) idx = l.mailings.length - 1;
+  const credited = idx >= 0 ? l.mailings[idx] : null;
+  const costToReply = credited ? l.mailings.slice(0, idx + 1).reduce((s, m) => s + num(m.cost), 0) : 0;
+  await add('Activity', [{
+    lead_id: leadId, lead_name: l.name, date, type: 'response', status, text: text || '', mailing_id: credited ? credited.id : '',
+    cost_to_reply: Math.round(costToReply * 10000) / 10000, touch_no: credited ? num(credited.touch_no, idx + 1) : null
+  }]);
   const map = { client: 'client', not_interested: 'not_interested', interested: 'responded', call_back: 'responded' };
   await patch('Leads', leadId, { status: map[status] || 'responded', response: status });
 }
