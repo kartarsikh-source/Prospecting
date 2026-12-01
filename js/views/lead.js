@@ -4,6 +4,7 @@ import { RESPONSE_LABEL } from '../schema.js';
 import { suggestion, costTrail } from '../rules.js';
 import { actions, app, stagePill, dueLabel, mapsUrl, thumb, toast, confirmBox, dot, $ } from '../ui.js';
 import { openLogMailing, openLogResponse, openLeadForm } from '../modals.js';
+import * as webleads from './webleads.js';
 
 // Drive files are private to one Google account. Without authuser, a browser signed into a different account shows "file not found" (404).
 const driveUrl = (id) => {
@@ -18,6 +19,7 @@ const flyer = (m) => (/\.pdf$/i.test(String(m.file_name || ''))
 export function render(r) {
   const l = leadById(r.arg);
   if (!l) return html`<p class="empty">That lead wasn't found (it may have been archived). <a href="#/">Back to the dashboard</a></p>`;
+  if (l.web) return webleads.renderLead(l);
   const c = l.campaignObj;
   const events = [
     ...l.mailings.map((m) => ({ kind: 'mail', date: m.date, key: m.created + m.id, m })),

@@ -50,18 +50,19 @@ export function render() {
       ${['stamps', 'paper', 'envelopes', 'ink'].map((k) => html`<label class="field"><span>${k[0].toUpperCase() + k.slice(1)} per piece</span><input type="number" step="0.1" min="0" placeholder="1" data-set="uses_per_piece_${k}" value="${store.settings['uses_per_piece_' + k] ?? ''}"></label>`)}
       ${inp('batch_size', 'Batch size', 'number', 'How many leads the "next batch" screen shows.', '1')}
       ${inp('home_address', 'Home address', 'text', 'Used by Claude to work out distances when it adds leads.')}
+      ${inp('web_leads_sheet_id', 'Website Leads sheet ID', 'text', 'Paste the sheet link or just the ID from your Google Sheet "Website Leads". The CRM only reads it, and the ID stays in your private sheet, not on GitHub. Save, then tap Refresh data.')}
       ${inp('cycle_anchor', 'Cycle start date (Off day 1)', 'date', 'The first day of your 4-off / 4-driving cycle. Change it if your rotation shifts.')}
       <h3>Campaigns</h3>
       <p class="muted">Rename a campaign, change its group or colour. Your leads and mailings stay linked.</p>
       ${store.t.Campaigns.map((c) => html`<div class="gaprow"><input type="text" aria-label="Name" data-camp="${c.key}:name" value="${c.name}"><select aria-label="Group" data-camp="${c.key}:group"><option value="commercial" ${String(c.group).toLowerCase() !== 'residential' ? html`selected` : ''}>Commercial</option><option value="residential" ${String(c.group).toLowerCase() === 'residential' ? html`selected` : ''}>Residential</option></select><input type="color" aria-label="Colour" data-camp="${c.key}:color" value="${c.color || '#5B6376'}"></div>`)}
       <h3>Flyer templates</h3>
       <p class="muted">One generic one-page PDF per campaign and touch, with the address window left blank. When you print a batch, the app puts each lead's name and address in the window and gives you one PDF.</p>
-      ${store.t.Campaigns.map((c) => html`<div style="margin-bottom:10px"><b>${c.name}</b>${[1, 2, 3].map((t) => { const f = flyerFor(c.key, t); return html`<div style="display:grid;grid-template-columns:62px 1fr;gap:10px;align-items:center;margin-top:6px"><span>Touch ${t}</span><span><small class="${f ? '' : 'muted'}">${f ? f.name : 'No flyer yet'}</small><input type="file" accept="application/pdf" data-flyer="${c.key}:${t}" aria-label="${c.name} touch ${t} flyer PDF"></span></div>`; })}</div>`)}
+      ${store.t.Campaigns.filter((c) => !c.key.startsWith('web-')).map((c) => html`<div style="margin-bottom:10px"><b>${c.name}</b>${[1, 2, 3].map((t) => { const f = flyerFor(c.key, t); return html`<div style="display:grid;grid-template-columns:62px 1fr;gap:10px;align-items:center;margin-top:6px"><span>Touch ${t}</span><span><small class="${f ? '' : 'muted'}">${f ? f.name : 'No flyer yet'}</small><input type="file" accept="application/pdf" data-flyer="${c.key}:${t}" aria-label="${c.name} touch ${t} flyer PDF"></span></div>`; })}</div>`)}
       ${inp('flyer_addr_x', 'Address position: from the left edge (points)', 'number', 'Default 40. 72 points = 1 inch.', '1')}
       ${inp('flyer_addr_y', 'Address position: from the top edge (points)', 'number', 'Default 152. Raise it to move the address down.', '1')}
       <h3>Follow-up gaps (days)</h3>
       <p class="muted">Days from touch 1 to touch 2, and from touch 2 to touch 3.</p>
-      ${store.t.Campaigns.map((c) => html`<div class="gaprow"><b>${c.name}</b><input type="number" aria-label="${c.name} gap 1" data-gap="${c.key}:gap1" value="${c.gap1}"><input type="number" aria-label="${c.name} gap 2" data-gap="${c.key}:gap2" value="${c.gap2}"></div>`)}
+      ${store.t.Campaigns.filter((c) => !c.key.startsWith('web-')).map((c) => html`<div class="gaprow"><b>${c.name}</b><input type="number" aria-label="${c.name} gap 1" data-gap="${c.key}:gap1" value="${c.gap1}"><input type="number" aria-label="${c.name} gap 2" data-gap="${c.key}:gap2" value="${c.gap2}"></div>`)}
       <div class="btn-row"><button class="btn primary" data-act="saveSettings">Save settings</button></div>
     </section>
     <div class="stack grow1">

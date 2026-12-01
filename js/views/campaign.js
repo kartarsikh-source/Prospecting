@@ -3,6 +3,7 @@ import { store, campaignOf } from '../store.js';
 import { STAGES } from '../schema.js';
 import { actions, ui, app, stagePill, dueLabel, dot, optionList, printAddresses, toast } from '../ui.js';
 import { openLogMailing, openLeadForm, openImport } from '../modals.js';
+import * as webleads from './webleads.js';
 
 const BOARD = [
   { key: 'new', label: 'New', stages: ['new'] },
@@ -60,6 +61,7 @@ export function render(r) {
   const key = r.arg;
   const c = campaignOf(key);
   if (!c) return html`<p class="empty">That campaign doesn't exist. <a href="#/">Back to the dashboard</a></p>`;
+  if (key.startsWith('web-')) return webleads.renderList(r); // website leads have their own simpler list
   const s = S(key);
   const all = store.enriched.filter((l) => l.campaign === key);
   const ls = list(key, s);

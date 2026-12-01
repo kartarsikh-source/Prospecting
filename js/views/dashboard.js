@@ -3,6 +3,7 @@ import { openModal, field } from '../ui.js';
 import { store, view } from '../store.js';
 import { taskForDate, isDone, logRow, movedTasks, movedUpcoming, carriedOver, scoreboard, dueFollowups, suggestion, monthSpend, supplyLedger } from '../rules.js';
 import { actions, dot, dueLabel, app, toast, toastAction } from '../ui.js';
+import { dashboardBox } from './webleads.js';
 import { completeTask, skipTask, moveTask, undoTask, setPaused } from '../store.js';
 
 function taskExtras(t) {
@@ -65,6 +66,7 @@ export function render() {
     ${paused ? '' : html`<button class="btn ghost" data-act="pauseTasks">Pause tasks</button>`}
     ${pending ? html`<a class="btn outline" href="#/pending">${pending} new ${pending === 1 ? 'lead' : 'leads'} waiting for your approval</a>` : ''}
   </div>
+  ${dashboardBox()}
   ${paused ? html`<section class="card task"><div class="task-main"><span class="chip">PAUSED</span><h2>Daily tasks are paused</h2><ol><li>Nothing is due and nothing carries over while you test.</li><li>Press Resume when you are ready. The rotation picks up with today's task.</li></ol></div><div class="task-actions"><button class="btn primary" data-act="resumeTasks">Resume tasks</button></div></section>`
     : html`${carried.map((c) => taskCard(c, { carried: !c.moved }))}${taskCard(t)}`}
   <section class="score-grid">
