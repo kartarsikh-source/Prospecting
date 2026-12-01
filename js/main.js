@@ -11,12 +11,13 @@ import * as lead from './views/lead.js';
 import * as followups from './views/followups.js';
 import * as batch from './views/batch.js';
 import * as budget from './views/budget.js';
+import * as spending from './views/spending.js';
 import * as insights from './views/insights.js';
 import * as pending from './views/pending.js';
 import * as content from './views/content.js';
 import * as settings from './views/settings.js';
 
-const VIEWS = { dashboard, c: campaign, lead, followups, batch, budget, insights, pending, content, settings };
+const VIEWS = { dashboard, c: campaign, lead, followups, batch, budget, spending, insights, pending, content, settings };
 let ready = false;
 let lastRoute = '';
 
@@ -47,6 +48,7 @@ function shell(r, inner) {
       ${navItem('#/pending', 'Pending leads', '#5B6376', pendN, r.name === 'pending')}
       ${navItem('#/content', 'Content posts', '#5B6376', '', r.name === 'content')}
       ${navItem('#/budget', 'Budget', '#5B6376', '', r.name === 'budget')}
+      ${navItem('#/spending', 'Spending', '#5B6376', '', r.name === 'spending')}
       ${navItem('#/insights', 'Insights', '#5B6376', '', r.name === 'insights')}
       <div class="side-foot">
         ${navItem('#/settings', 'Settings', '#5B6376', '', r.name === 'settings')}

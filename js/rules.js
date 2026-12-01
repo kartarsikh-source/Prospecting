@@ -313,3 +313,33 @@ export function rowsToLeads(rows, campaign, source = 'import') {
   }
   return leads;
 }
+
+// All-time money paid out, from the purchases log. Supplies (stamps, paper, envelopes, ink) and other spending (shop printing, other) are kept apart.
+// Opening stock is not spending and is left out. Purchases with no amount are counted but add $0.
+export function spendingSummary(st) {
+  const supplyCats = SUPPLIES.map((x) => x.cat);
+  const otherCats = ['Printing', 'Other'];
+  const rows = st.expenses.filter((e) => !isOpening(e));
+  const isSupply = (e) => supplyCats.some((c) => catIs(e, c));
+  const sum = (arr) => sumOf(arr, (e) => e.amount);
+  const cats = [...supplyCats, ...otherCats].map((c) => {
+    const ex = rows.filter((e) => catIs(e, c));
+    return { cat: c, supply: supplyCats.includes(c), total: sum(ex), qty: sumOf(ex, (e) => e.qty), count: ex.length };
+  });
+  const known = new Set([...supplyCats, ...otherCats].map((c) => c.toLowerCase()));
+  const stray = rows.filter((e) => !known.has(String(e.category || '').toLowerCase()));
+  if (stray.length) cats.push({ cat: 'Other (uncategorised)', supply: false, total: sum(stray), qty: 0, count: stray.length });
+  const yms = [...new Set(rows.map((e) => monthOf(e.date)).filter(Boolean))].sort().reverse();
+  const months = yms.map((ym) => {
+    const ex = rows.filter((e) => monthOf(e.date) === ym);
+    const sup = ex.filter(isSupply);
+    return { ym, supplies: sum(sup), other: sum(ex) - sum(sup), total: sum(ex), count: ex.length };
+  });
+  const supplies = sum(rows.filter(isSupply));
+  const total = sum(rows);
+  return {
+    cats, months, supplies, other: total - supplies, total,
+    purchases: rows.length, unpriced: rows.filter((e) => !hasAmount(e)).length,
+    opening: st.expenses.length - rows.length
+  };
+}
