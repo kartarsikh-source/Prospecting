@@ -1,9 +1,15 @@
 import { html, fmtMedium, fmtShort, money, todayISO } from '../util.js';
 import { store, leadById, addNote, archiveLead } from '../store.js';
 import { RESPONSE_LABEL } from '../schema.js';
-import { suggestion } from '../rules.js';
+import { suggestion, costTrail } from '../rules.js';
 import { actions, app, stagePill, dueLabel, mapsUrl, thumb, toast, confirmBox, dot, $ } from '../ui.js';
 import { openLogMailing, openLogResponse, openLeadForm } from '../modals.js';
+
+const driveUrl = (id) => 'https://drive.google.com/file/d/' + encodeURIComponent(id) + '/view';
+// The flyer or letter that went out. PDFs open in Google Drive (signed-in tab); photos saved by the app keep their thumbnail.
+const flyer = (m) => (/\.pdf$/i.test(String(m.file_name || ''))
+  ? html`<a class="btn small" href="${driveUrl(m.file_id)}" target="_blank" rel="noopener">Open flyer (PDF)</a><small class="muted">${m.file_name}</small>`
+  : thumb(m.file_id, m.file_name));
 
 export function render(r) {
   const l = leadById(r.arg);
@@ -14,6 +20,9 @@ export function render(r) {
     ...store.t.Activity.filter((a) => a.lead_id === l.id).map((a) => ({ kind: a.type, date: a.date, key: a.created + a.id, a }))
   ].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.key < b.key ? 1 : -1));
   const files = [...new Map(l.mailings.filter((m) => m.file_id).map((m) => [m.file_id, m])).values()];
+  const trail = costTrail(l.mailings);
+  const costOf = Object.fromEntries(trail.map((t) => [t.m.id, t]));
+  const totalCost = trail.length ? trail[trail.length - 1].total : 0;
   const canMail = !['client', 'closed', 'complete'].includes(l.stage);
 
   return html`
@@ -45,6 +54,7 @@ export function render(r) {
         <dl>
           <dt>Campaign</dt><dd>${dot(c.color || '#999')}${c.name}</dd>
           <dt>Touches</dt><dd>${l.touches} of 3</dd>
+          <dt>Mailing cost so far</dt><dd>${money(totalCost)}${trail.length ? html` <small class="muted">(${trail.length} ${trail.length === 1 ? 'mailing' : 'mailings'})</small>` : ''}</dd>
           <dt>Last mailed</dt><dd>${l.last ? fmtMedium(l.last) : 'Not yet'}</dd>
           <dt>Next follow-up</dt><dd class="${l.stage === 'due' ? 'warn' : ''}">${l.next ? fmtMedium(l.next) + (l.stage === 'due' ? ' (' + dueLabel(l) + ')' : '') : l.stage === 'new' ? 'Not mailed yet' : '–'}</dd>
           <dt>Source</dt><dd>${l.source || '–'}</dd>
@@ -60,11 +70,11 @@ export function render(r) {
         ${l.stage === 'new' ? html`<div class="tl next"><span class="tl-date">Next</span><span class="tl-body"><b>Touch 1: first mailing (cold flyer)</b></span>${stagePill('new')}</div>` : ''}
         ${events.length ? events.map((e) => (e.kind === 'mail' ? html`
           <div class="tl"><span class="tl-date">${fmtShort(e.date)}</span>
-            <span class="tl-body"><b>Touch ${e.m.touch_no || '?'}: ${e.m.piece || 'Mailing'}</b><small class="muted">${[e.m.method, e.m.cost ? money(e.m.cost) : '', e.m.notes].filter(Boolean).join(' · ')}</small>${e.m.file_id ? thumb(e.m.file_id, e.m.file_name) : ''}</span>
+            <span class="tl-body"><b>Touch ${e.m.touch_no || '?'}: ${e.m.piece || 'Mailing'}</b><small class="muted">${[e.m.method, 'cost ' + money(e.m.cost), costOf[e.m.id] ? 'running total ' + money(costOf[e.m.id].total) : '', e.m.notes].filter(Boolean).join(' · ')}</small>${e.m.file_id ? flyer(e.m) : html`<small class="muted">No flyer copy saved</small>`}</span>
             <span class="pill" style="background:#E3ECFF;color:#1D3FA8">Mailed</span></div>`
           : e.kind === 'response' ? html`
           <div class="tl"><span class="tl-date">${fmtShort(e.date)}</span>
-            <span class="tl-body"><b>Response: ${RESPONSE_LABEL[e.a.status] || e.a.status}</b><small>${e.a.text}</small></span>
+            <span class="tl-body"><b>Response: ${RESPONSE_LABEL[e.a.status] || e.a.status}</b>${replyCost(e.a, trail) ? html`<small class="muted">${replyCost(e.a, trail)}</small>` : ''}<small>${e.a.text}</small></span>
             <span class="pill" style="background:#DDF3E4;color:#14663A">Response</span></div>`
           : html`
           <div class="tl"><span class="tl-date">${fmtShort(e.date)}</span>
@@ -79,12 +89,23 @@ export function render(r) {
       </section>
       <section class="card">
         <h3>Copies of what was sent</h3>
-        ${files.length ? html`<div class="thumbs">${files.map((m) => html`<div>${thumb(m.file_id, m.file_name)}<small class="muted">${fmtShort(m.date)} · touch ${m.touch_no || '?'}</small></div>`)}</div>` : html`<p class="muted">Attach a photo or PDF when you log a mailing and it appears here, saved in your Google Drive.</p>`}
+        ${files.length ? html`<div class="thumbs">${files.map((m) => html`<div>${flyer(m)}<small class="muted">${fmtShort(m.date)} · touch ${m.touch_no || '?'}</small></div>`)}</div>` : html`<p class="muted">Attach a photo or PDF when you log a mailing and it appears here, saved in your Google Drive.</p>`}
       </section>
     </div>
   </div>`;
 }
 
+// "Reply at touch 1 · cost to get it $0.66" (uses what was recorded; works it out for older responses)
+function replyCost(a, trail) {
+  let touch = a.touch_no;
+  let cost = a.cost_to_reply;
+  if ((cost === null || cost === undefined || cost === '') && a.mailing_id) {
+    const i = trail.findIndex((t) => t.m.id === a.mailing_id);
+    if (i >= 0) { cost = trail[i].total; touch = touch || trail[i].m.touch_no || i + 1; }
+  }
+  if (cost === null || cost === undefined || cost === '') return '';
+  return `Reply came from touch ${touch || '?'} · cost to get it ${money(cost)}`;
+}
 actions.logMail = (el) => openLogMailing([el.dataset.id]);
 actions.logResp = (el) => openLogResponse(el.dataset.id);
 actions.editLead = (el) => openLeadForm({ lead: store.t.Leads.find((x) => x.id === el.dataset.id) });
