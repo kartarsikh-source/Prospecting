@@ -5,7 +5,11 @@ import { suggestion, costTrail } from '../rules.js';
 import { actions, app, stagePill, dueLabel, mapsUrl, thumb, toast, confirmBox, dot, $ } from '../ui.js';
 import { openLogMailing, openLogResponse, openLeadForm } from '../modals.js';
 
-const driveUrl = (id) => 'https://drive.google.com/file/d/' + encodeURIComponent(id) + '/view';
+// Drive files are private to one Google account. Without authuser, a browser signed into a different account shows "file not found" (404).
+const driveUrl = (id) => {
+  const acct = String(store.settings.drive_account || '').trim();
+  return 'https://drive.google.com/file/d/' + encodeURIComponent(id) + '/view' + (acct ? '?authuser=' + encodeURIComponent(acct) : '');
+};
 // The flyer or letter that went out. PDFs open in Google Drive (signed-in tab); photos saved by the app keep their thumbnail.
 const flyer = (m) => (/\.pdf$/i.test(String(m.file_name || ''))
   ? html`<a class="btn small" href="${driveUrl(m.file_id)}" target="_blank" rel="noopener">Open flyer (PDF)</a><small class="muted">${m.file_name}</small>`

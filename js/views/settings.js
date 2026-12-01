@@ -43,6 +43,7 @@ export function render() {
     <section class="card grow1">
       <h3>Your numbers</h3>
       ${inp('monthly_budget', 'Monthly mailing budget ($)', 'number', '', '1')}
+      ${inp('drive_account', 'Google account for flyer links', 'email', 'The Google account that owns your flyers in Drive. If a flyer link says file not found, you are signed into a different account; enter the right one here.')}
       ${inp('cost_per_piece', 'Fallback cost per piece ($)', 'number', 'Only used when no supplies are logged on the Budget page. Otherwise the cost is worked out from your purchases.', '0.01')}
       <label class="field"><span>How to average what you paid</span><select data-set="avg_method"><option value="weighted" ${store.settings.avg_method !== 'latest' ? html`selected` : ''}>Weighted average (total paid ÷ total bought)</option><option value="latest" ${store.settings.avg_method === 'latest' ? html`selected` : ''}>Latest price paid</option></select><small>Used for each supply's average cost on the Budget page.</small></label>
       <p class="muted">How many of each supply one mailed piece uses (leave blank for 1):</p>
