@@ -1,7 +1,7 @@
 // Pop-up forms: log a mailing, log a response, add/edit a lead, import, expense, content.
 import { html, raw, todayISO, parseDelimited, num } from './util.js';
 import { METHODS, RESPONSE_OPTIONS, EXPENSE_CATEGORIES, CONTENT_KINDS } from './schema.js';
-import { store, leadById, logMailing, logResponse, addLead, updateLead, setLeadStatus, addLeads, addExpense, addContent, settingNum } from './store.js';
+import { store, liveMailings, leadById, logMailing, logResponse, addLead, updateLead, setLeadStatus, addLeads, addExpense, addContent, settingNum } from './store.js';
 import { rowsToLeads } from './rules.js';
 import { openModal, field, optionList, prepFile, toast, app, campName } from './ui.js';
 
@@ -12,8 +12,8 @@ export function openLogMailing(leadIds, title = 'Log a mailing') {
   if (!leads.length) return toast('Pick at least one lead first.', 'err');
   const skip = leads.filter((l) => NO_MORE.includes(l.stage));
   const camp = leads[0].campaign;
-  const prev = store.t.Mailings.filter((m) => m.campaign === camp).sort((a, b) => (a.date < b.date ? 1 : -1))[0];
-  const pieces = [...new Set(store.t.Mailings.map((m) => m.piece).filter(Boolean))];
+  const prev = liveMailings().filter((m) => m.campaign === camp).sort((a, b) => (a.date < b.date ? 1 : -1))[0];
+  const pieces = [...new Set(liveMailings().map((m) => m.piece).filter(Boolean))];
   const names = leads.slice(0, 3).map((l) => l.name).join(', ') + (leads.length > 3 ? ` and ${leads.length - 3} more` : '');
   openModal({
     title,

@@ -44,6 +44,30 @@ export function toast(msg, kind = '') {
   setTimeout(() => el.remove(), kind === 'err' ? 8000 : 3500);
 }
 
+// A confirmation with a button (used for "Undo"). Stays up for 15 seconds.
+export function toastAction(msg, label, onClick) {
+  const box = $('#toasts');
+  if (!box) return;
+  const el = document.createElement('div');
+  el.className = 'toast ok';
+  el.style.cssText = 'display:flex;gap:12px;align-items:center';
+  const span = document.createElement('span');
+  span.style.flex = '1';
+  span.textContent = msg;
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'btn small';
+  b.textContent = label;
+  b.onclick = async () => {
+    b.disabled = true;
+    try { await onClick(); } catch (e) { toast(e.message, 'err'); }
+    el.remove();
+  };
+  el.append(span, b);
+  box.appendChild(el);
+  setTimeout(() => el.remove(), 15000);
+}
+
 // ---------- modal ----------
 export function closeModal() {
   const d = $('#modal');

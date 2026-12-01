@@ -68,6 +68,19 @@ export const DEFAULT_PLAN = [
     steps: 'Post the edited short from your phone|Check the scoreboard on the dashboard (once per cycle)' }
 ];
 
+// What ticking "Done" does for each task in the 8-day rotation (key = plan idx). Editable in Settings.
+// action: none | remember_batch | mail_batch | content
+export const TASK_RULE_DEFAULTS = {
+  0: { action: 'remember_batch', campaign: 'restaurants', count: 20 },
+  1: { action: 'mail_batch', campaign: 'restaurants', count: 20, method: 'Canada Post', piece: 'Restaurant flyer', include_due: false },
+  2: { action: 'content', content_kind: 'Short', platform: 'YouTube / Instagram', title: 'Short (edited)', content_status: 'edited', from_status: '' },
+  3: { action: 'mail_batch', campaign: 'townhouse', count: 5, method: 'Hand drop', piece: 'Townhouse letter', include_due: true },
+  4: { action: 'content', content_kind: 'Residential post', platform: 'Facebook + Instagram', title: 'Residential post', content_status: 'posted', from_status: '' },
+  5: { action: 'content', content_kind: 'Commercial post', platform: 'Facebook + Instagram', title: 'Commercial post', content_status: 'posted', from_status: '' },
+  6: { action: 'none' },
+  7: { action: 'content', content_kind: 'Short', platform: 'YouTube / Instagram', title: 'Short (posted)', content_status: 'posted', from_status: 'edited' }
+};
+
 export const POST_TOPICS = {
   4: ['2-bedroom homes', 'buying a home', 'selling a home'],
   5: ['leasing a space', 'buying a business', 'selling a business']

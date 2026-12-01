@@ -1,7 +1,7 @@
 // The app's data layer: holds everything in memory, writes changes through to the backend
 // (Google Sheet or demo storage), and keeps the derived values (stages, due dates) up to date.
-import { KEY, ID_PREFIX, DEFAULT_CAMPAIGNS, DEFAULT_PLAN, DEFAULT_SETTINGS } from './schema.js';
-import { enrich } from './rules.js';
+import { KEY, ID_PREFIX, DEFAULT_CAMPAIGNS, DEFAULT_PLAN, DEFAULT_SETTINGS, TASK_RULE_DEFAULTS } from './schema.js';
+import { enrich, nextBatch, dueFollowups } from './rules.js';
 import { uid, todayISO, normName, num } from './util.js';
 
 export const store = {
@@ -13,10 +13,14 @@ export const store = {
   loadedAt: 0
 };
 
+// Mailings that were undone are kept in the sheet (rows are never deleted) but marked VOIDED, and ignored everywhere.
+export const isVoided = (m) => String(m.notes || '').startsWith('VOIDED');
+export const liveMailings = () => (store.t.Mailings || []).filter((m) => !isVoided(m));
+
 export function view() {
   const t = store.t;
   return {
-    leads: t.Leads || [], mailings: t.Mailings || [], activity: t.Activity || [], campaigns: t.Campaigns || [],
+    leads: t.Leads || [], mailings: liveMailings(), activity: t.Activity || [], campaigns: t.Campaigns || [],
     expenses: t.Expenses || [], plan: t.Plan || [], log: t.Log || [], settings: store.settings, content: t.Content || [], pending: t.Pending || []
   };
 }
@@ -181,9 +185,20 @@ const isMoved = (key) => String(key).startsWith('M:');
 const logOf = (key) => store.t.Log.find((x) => x.key === key);
 const nowISO = () => new Date().toISOString();
 
-export async function setTaskDone(key, title, done) {
+// The "effects" of a Done (what it changed) are kept in the Log row's note so Undo can put everything back.
+const effectsOf = (note) => {
+  const s = String(note || '');
+  const i = s.indexOf('effects:');
+  if (i < 0) return null;
+  try { return JSON.parse(s.slice(i + 8)); } catch { return null; }
+};
+const stripEffects = (note) => String(note || '').replace(/\s*effects:[\s\S]*$/, '');
+
+export async function setTaskDone(key, title, done, fx = null) {
   const prev = logOf(key);
-  await putLog({ key, date: isMoved(key) ? (prev?.date || key.slice(2)) : key, title, done, done_at: done ? nowISO() : '', note: isMoved(key) ? (prev?.note || '') : '' });
+  const base = isMoved(key) ? stripEffects(prev?.note || '') : '';
+  const note = fx ? (base ? base + ' ' : '') + 'effects:' + JSON.stringify(fx) : base;
+  await putLog({ key, date: isMoved(key) ? (prev?.date || key.slice(2)) : key, title, done, done_at: done ? nowISO() : '', note });
 }
 // Clears a task without doing it. It is not carried over.
 export async function skipTask(key, title) {
@@ -200,13 +215,102 @@ export async function moveTask(key, title, target) {
 export async function undoTask(key) {
   const prev = logOf(key);
   if (!prev) return;
-  const oldNote = String(prev.note || '');
+  const fx = effectsOf(prev.note);
+  if (fx) await revertEffects(fx);
+  const oldNote = stripEffects(prev.note);
   await putLog({ ...prev, done: false, done_at: '', note: isMoved(key) ? oldNote : '' });
   if (!isMoved(key) && oldNote.startsWith('moved:')) {
     const m = logOf('M:' + key);
     if (m) await putLog({ ...m, done: true, done_at: nowISO(), note: 'cancelled' });
   }
 }
+
+// ---------- what "Done" does (task rules) ----------
+export function ruleFor(idx) {
+  let saved = {};
+  try { saved = JSON.parse(store.settings['task_rule_' + idx] || '{}') || {}; } catch { saved = {}; }
+  return { ...(TASK_RULE_DEFAULTS[idx] || { action: 'none' }), ...saved };
+}
+
+async function putRaw(tab, key, p) { return patch(tab, key, p); }
+
+// Puts back everything a Done changed. Mailings are marked VOIDED, never deleted.
+export async function revertEffects(fx) {
+  if (fx.leads && fx.leads.length) await patchMany('Leads', fx.leads.map(({ id, prev }) => ({ key: id, patch: prev })));
+  if (fx.mailings && fx.mailings.length) await patchMany('Mailings', fx.mailings.map((id) => ({ key: id, patch: { notes: 'VOIDED: Done was undone ' + todayISO() } })));
+  for (const c of fx.content || []) await putRaw('Content', c.id, { status: c.created ? 'cancelled' : c.prevStatus });
+  if (fx.setting) await setSetting(fx.setting.key, fx.setting.prev);
+}
+
+// Ticks a task AND does what its rule says. Returns { summary } (empty when nothing changed) for the confirmation toast.
+export async function completeTask({ key, title, idx, topic }) {
+  const rule = ruleFor(idx);
+  const planRow = (store.t.Plan || []).find((p) => num(p.idx) === idx) || {};
+  const camp = rule.campaign || planRow.campaign || '';
+  const campName = (campaignOf(camp) || {}).name || camp;
+  const today = todayISO();
+  const fx = { leads: [], mailings: [], content: [], setting: null };
+  let summary = '';
+
+  if (rule.action === 'remember_batch') {
+    const n = num(rule.count, settingNum('batch_size', 20));
+    const ls = nextBatch(store.enriched, camp, n);
+    fx.setting = { key: 'current_batch', prev: store.settings.current_batch ?? '' };
+    await setSetting('current_batch', JSON.stringify({ campaign: camp, date: today, ids: ls.map((l) => l.id) }));
+    summary = ls.length ? `Saved this batch of ${ls.length} (${campName}). Done on the mailing day will mark exactly these as mailed.` : `No unmailed leads left in ${campName}.`;
+  } else if (rule.action === 'mail_batch') {
+    const n = num(rule.count, settingNum('batch_size', 20));
+    let cb = null;
+    try { cb = JSON.parse(store.settings.current_batch || 'null'); } catch { cb = null; }
+    const hasCb = !!(cb && cb.campaign === camp && Array.isArray(cb.ids));
+    const usable = (id) => { const l = leadById(id); return l && l.campaign === camp && l.stage === 'new'; };
+    let ids = [];
+    if (rule.include_due) ids.push(...dueFollowups(store.enriched).filter((l) => l.campaign === camp).slice(0, n).map((l) => l.id));
+    if (hasCb) ids.push(...cb.ids.filter(usable));
+    else if (ids.length < n) ids.push(...nextBatch(store.enriched, camp, n - ids.length).map((l) => l.id));
+    ids = [...new Set(ids)];
+    if (!hasCb) ids = ids.slice(0, Math.max(n, 0) || ids.length);
+    if (ids.length) {
+      const rawBy = Object.fromEntries(store.t.Leads.map((r) => [r.id, r]));
+      fx.leads = ids.map((id) => {
+        const r = rawBy[id] || {};
+        return { id, prev: { touches: num(r.touches), last_mailed: r.last_mailed || '', next_followup: r.next_followup || '', status: r.status || 'new' } };
+      });
+      const lastPiece = (liveMailings().filter((m) => m.campaign === camp && m.piece).slice(-1)[0] || {}).piece || '';
+      const mailings = await logMailing({ leadIds: ids, date: today, piece: rule.piece || lastPiece, method: rule.method || 'Canada Post', cost: settingNum('cost_per_piece', 0), notes: 'Logged by Done' });
+      fx.mailings = mailings.map((m) => m.id);
+      const nxt = leadById(ids[0]);
+      summary = `Marked ${ids.length} ${campName} as mailed (touch ${nxt ? nxt.touches : 1}). Next follow-up ${nxt && nxt.next ? nxt.next : 'not set'}.`;
+    } else {
+      summary = `Ticked. There was nothing left to mail in ${campName}, so no leads changed.`;
+    }
+    if (hasCb) {
+      fx.setting = { key: 'current_batch', prev: store.settings.current_batch ?? '' };
+      await setSetting('current_batch', '');
+    }
+  } else if (rule.action === 'content') {
+    const kind = rule.content_kind || 'Other';
+    const label = (rule.title || kind) + (topic ? ': ' + topic : '');
+    let found = null;
+    if (rule.from_status) {
+      found = store.t.Content.filter((c) => c.kind === kind && c.status === rule.from_status).sort((a, b) => (a.date < b.date ? 1 : -1))[0] || null;
+    }
+    if (found) {
+      fx.content.push({ id: found.id, prevStatus: found.status });
+      await putRaw('Content', found.id, { status: rule.content_status || 'posted', date: found.date });
+      summary = `Content: "${found.title}" is now ${rule.content_status || 'posted'}.`;
+    } else {
+      const [row] = await addContent({ date: today, kind, platform: rule.platform || '', title: label, status: rule.content_status || 'posted', note: 'Added by Done' });
+      fx.content.push({ id: row.id, created: true });
+      summary = `Added to Content: ${label} (${rule.content_status || 'posted'}).`;
+    }
+  }
+
+  const changed = fx.leads.length || fx.mailings.length || fx.content.length || fx.setting;
+  await setTaskDone(key, title, true, changed ? fx : null);
+  return { summary, changed: !!changed };
+}
+
 export async function setPaused(paused) {
   await setSetting('paused', paused ? 'true' : 'false');
   if (!paused) await setSetting('app_start', store.today); // nothing from the paused days carries over
