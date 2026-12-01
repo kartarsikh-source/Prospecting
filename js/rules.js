@@ -17,6 +17,15 @@ export function enrich(st, today) {
   const out = [];
   for (const l of st.leads) {
     if (l.archived) continue;
+    // website leads are not mailed: their stage comes straight from the status you set
+    if (String(l.campaign).startsWith('web-')) {
+      const WEB = { new: 'webnew', contacted: 'contacted', appointment: 'appointment', client: 'client', not_interested: 'closed' };
+      out.push({
+        ...l, touches: 0, last: '', next: '', stage: WEB[l.status || 'new'] || 'webnew', mailings: [], web: true,
+        campaignObj: camp[l.campaign] || { gap1: 0, gap2: 0, group: 'residential' }, replied: false, positive: false, daysOver: 0, review: false
+      });
+      continue;
+    }
     const ms = (byLead[l.id] || []).slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
     const touches = Math.max(num(l.touches), ms.length);
     let last = toISO(l.last_mailed);
@@ -66,7 +75,7 @@ export function upcomingFollowups(enriched, today, days = 21) {
 }
 
 export function scoreboard(enriched, campaigns) {
-  return campaigns.map((c) => {
+  return campaigns.filter((c) => !String(c.key).startsWith('web-')).map((c) => {
     const ls = enriched.filter((l) => l.campaign === c.key);
     const mailed = ls.filter((l) => l.touches > 0).length;
     return {

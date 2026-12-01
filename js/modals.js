@@ -59,7 +59,7 @@ export function openLogResponse(leadId) {
 }
 
 export function openLeadForm({ campaign = 'restaurants', lead = null } = {}) {
-  const camps = store.t.Campaigns.map((c) => ({ v: c.key, l: c.name }));
+  const camps = store.t.Campaigns.filter((c) => !c.key.startsWith('web-')).map((c) => ({ v: c.key, l: c.name }));
   const l = lead || {};
   const rel = l.status === 'client' ? 'client' : l.status === 'not_interested' ? 'not_interested' : l.status === 'responded' ? 'responded' : 'active';
   openModal({
@@ -96,7 +96,7 @@ export function openLeadForm({ campaign = 'restaurants', lead = null } = {}) {
 }
 
 export function openImport(campaign) {
-  const camps = store.t.Campaigns.map((c) => ({ v: c.key, l: c.name }));
+  const camps = store.t.Campaigns.filter((c) => !c.key.startsWith('web-')).map((c) => ({ v: c.key, l: c.name }));
   openModal({
     title: 'Import leads',
     wide: true,

@@ -172,6 +172,17 @@ export class SheetsBackend {
     return out;
   }
 
+  // ----- the separate "Website Leads" sheet (read only) -----
+  // Reads the first tab of that sheet and returns the raw rows (header row first). Needs the spreadsheets.readonly permission.
+  async loadWebLeads(sheetId) {
+    const id = encodeURIComponent(sheetId);
+    const meta = await this.api(`${SHEETS}/${id}?fields=sheets.properties.title`);
+    const title = ((meta.sheets || [])[0] || { properties: { title: 'Sheet1' } }).properties.title;
+    const range = `'${String(title).replace(/'/g, "''")}'!A1:Z5000`;
+    const r = await this.api(`${SHEETS}/${id}/values/${encodeURIComponent(range)}?valueRenderOption=FORMATTED_VALUE`);
+    return r.values || [];
+  }
+
   // ----- writing -----
   append(tab, objs) {
     return this.enqueue(async () => {

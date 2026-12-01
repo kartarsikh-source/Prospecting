@@ -1,7 +1,8 @@
 // Google sign-in (Google Identity Services, "token" flow). Runs entirely in your browser.
-// The app only asks for the drive.file scope: it can see ONLY the files it created itself
-// (the data spreadsheet and the flyer-copies folder), never the rest of your Drive.
-export const SCOPE = 'https://www.googleapis.com/auth/drive.file';
+// drive.file: the app can see ONLY the files it created itself (the data spreadsheet and the flyer-copies folder).
+// spreadsheets.readonly: added so the app can READ (never change) your separate "Website Leads" sheet.
+export const SCOPE = 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/spreadsheets.readonly';
+const TOK_KEY = 'crm_tok2'; // new name so a sign-in saved before the extra permission existed is not reused
 
 let tokenClient = null;
 let pending = null;
@@ -10,7 +11,7 @@ let exp = 0;
 let clientId = '';
 
 try {
-  const saved = JSON.parse(sessionStorage.getItem('crm_tok') || 'null');
+  const saved = JSON.parse(sessionStorage.getItem(TOK_KEY) || 'null');
   if (saved && saved.exp > Date.now() + 60000) {
     tok = saved.tok;
     exp = saved.exp;
@@ -38,7 +39,7 @@ export const hasToken = () => !!tok && Date.now() < exp - 60000;
 export const invalidate = () => {
   tok = '';
   exp = 0;
-  try { sessionStorage.removeItem('crm_tok'); } catch {}
+  try { sessionStorage.removeItem(TOK_KEY); } catch {}
 };
 export function signOut() {
   if (tok && globalThis.google && google.accounts) try { google.accounts.oauth2.revoke(tok, () => {}); } catch {}
@@ -61,7 +62,7 @@ export async function signIn(prompt = '') {
         if (r.error) return p.rej(new Error(r.error_description || r.error));
         tok = r.access_token;
         exp = Date.now() + (Number(r.expires_in) || 3600) * 1000;
-        try { sessionStorage.setItem('crm_tok', JSON.stringify({ tok, exp })); } catch {}
+        try { sessionStorage.setItem(TOK_KEY, JSON.stringify({ tok, exp })); } catch {}
         p.res(tok);
       },
       error_callback: (e) => {

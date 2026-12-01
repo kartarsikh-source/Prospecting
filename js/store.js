@@ -1,6 +1,7 @@
 // The app's data layer: holds everything in memory, writes changes through to the backend
 // (Google Sheet or demo storage), and keeps the derived values (stages, due dates) up to date.
-import { KEY, ID_PREFIX, DEFAULT_CAMPAIGNS, DEFAULT_PLAN, DEFAULT_SETTINGS, TASK_RULE_DEFAULTS } from './schema.js';
+import { KEY, ID_PREFIX, DEFAULT_CAMPAIGNS, WEB_CAMPAIGNS, DEFAULT_PLAN, DEFAULT_SETTINGS, TASK_RULE_DEFAULTS } from './schema.js';
+import { parseWebRows, sheetIdFrom } from './weblead.js';
 import { enrich, nextBatch, dueFollowups, supplyLedger } from './rules.js';
 import { uid, todayISO, normName, num } from './util.js';
 
@@ -10,7 +11,8 @@ export const store = {
   settings: {},
   enriched: [],
   today: todayISO(),
-  loadedAt: 0
+  loadedAt: 0,
+  web: { configured: false, error: '', added: 0 } // result of the last check of the Website Leads sheet
 };
 
 // Mailings that were undone are kept in the sheet (rows are never deleted) but marked VOIDED, and ignored everywhere.
@@ -58,6 +60,10 @@ export async function reload() {
   const have = new Set(store.t.Settings.map((s) => s.key));
   const missing = Object.entries({ ...DEFAULT_SETTINGS, app_start: todayISO() }).filter(([k]) => !have.has(k));
   if (missing.length) await add('Settings', missing.map(([key, value]) => ({ key, value })));
+  // the two "Website leads" campaigns (Residential / Commercial) are added once, next to your others
+  const haveC = new Set(store.t.Campaigns.map((c) => c.key));
+  const newC = WEB_CAMPAIGNS.filter((c) => !haveC.has(c.key));
+  if (newC.length) await add('Campaigns', newC.map((c) => ({ ...c })));
   // rows added by hand or by Claude without an id get one
   for (const { tab, o } of fill) {
     o.id = uid(ID_PREFIX[tab]);
@@ -65,7 +71,43 @@ export async function reload() {
     if (store.backend.setCells) await store.backend.setCells(tab, o._row, { id: o.id });
   }
   recompute();
+  await syncWebLeads();
   store.loadedAt = Date.now();
+}
+
+// ---------- website leads ----------
+// Reads the separate "Website Leads" sheet (READ ONLY) and adds any submission the CRM has not seen yet as a new lead.
+// A problem here never stops the rest of the app from loading: it is shown on the dashboard instead.
+export async function syncWebLeads() {
+  const id = sheetIdFrom(store.settings.web_leads_sheet_id);
+  store.web = { configured: !!id, error: '', added: 0 };
+  if (!id || !store.backend.loadWebLeads) return;
+  try {
+    const rows = await store.backend.loadWebLeads(id);
+    const seen = new Set(store.t.Leads.map((l) => l.web_key).filter(Boolean));
+    const fresh = parseWebRows(rows).filter((l) => !seen.has(l.web_key));
+    if (fresh.length) await add('Leads', fresh);
+    store.web.added = fresh.length;
+  } catch (e) {
+    if (e.message === 'AUTH_NEEDED') throw e;
+    const denied = e.status === 403 || e.status === 404;
+    store.web.error = denied
+      ? 'The CRM could not open your Website Leads sheet. Sign out and sign in again, and tick the permission to view your spreadsheets. Also check the sheet ID in Settings.'
+      : 'Could not read your Website Leads sheet: ' + e.message;
+  }
+}
+
+// What you do with a website lead. The change is also noted in its history.
+const WEB_LABEL = { new: 'New web lead', contacted: 'Contacted', appointment: 'Appointment', client: 'Client', not_interested: 'Not interested' };
+export async function setWebStatus(id, status) {
+  const l = leadById(id);
+  if (!l) return;
+  await patch('Leads', id, { status });
+  await add('Activity', [{ lead_id: id, lead_name: l.name, date: todayISO(), type: 'note', status: '', text: 'Marked ' + (WEB_LABEL[status] || status), mailing_id: '' }]);
+}
+// Spam: hidden from every list but kept in the sheet (archived = TRUE), so it is never imported again.
+export async function markSpam(id) {
+  await patch('Leads', id, { archived: true, notes: 'Marked as spam' });
 }
 
 // ---------- generic writes ----------

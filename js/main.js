@@ -46,7 +46,8 @@ function shell(r, inner) {
   const activeCamp = r.name === 'c' || r.name === 'batch' ? r.arg : r.name === 'lead' ? (leadById(r.arg) || {}).campaign : '';
   const dueN = store.enriched.filter((l) => l.stage === 'due').length;
   const pendN = store.t.Pending.filter((p) => p.state === 'pending' || !p.state).length;
-  const n = (k) => store.enriched.filter((l) => l.campaign === k).length;
+  // website leads show how many are NEW (not yet contacted); other campaigns show their lead count
+  const n = (k) => store.enriched.filter((l) => l.campaign === k && (k.startsWith('web-') ? l.stage === 'webnew' : true)).length;
   return html`
   <header class="topbar"><button class="menu" data-act="toggleNav" aria-label="Menu">☰</button><b>Surrey Prospecting</b></header>
   <div class="layout">

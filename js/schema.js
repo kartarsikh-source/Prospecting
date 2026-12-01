@@ -5,7 +5,9 @@
 export const TABS = {
   Leads: [
     'id', 'campaign', 'name', 'category', 'area', 'address', 'phone', 'owner', 'units', 'distance_km',
-    'status', 'touches', 'last_mailed', 'next_followup', 'response', 'notes', 'source', 'created', 'archived'
+    'status', 'touches', 'last_mailed', 'next_followup', 'response', 'notes', 'source', 'created', 'archived',
+    // website leads only (blank for mailed leads)
+    'email', 'message', 'interest', 'web_key', 'received'
   ],
   Mailings: ['id', 'lead_id', 'lead_name', 'campaign', 'date', 'touch_no', 'piece', 'method', 'cost', 'file_id', 'file_name', 'notes', 'created'],
   Activity: ['id', 'lead_id', 'lead_name', 'date', 'type', 'status', 'text', 'mailing_id', 'created', 'cost_to_reply', 'touch_no'],
@@ -45,6 +47,21 @@ export const DEFAULT_CAMPAIGNS = [
   { key: 'business', name: 'Other businesses', color: '#8A4FD6', group: 'commercial', gap1: 90, gap2: 90, unit: '' },
   { key: 'townhouse', name: 'Townhouse complexes', color: '#1E9E6A', group: 'residential', gap1: 42, gap2: 93, unit: 'Units' },
   { key: 'condo', name: 'Condo complexes', color: '#D98A00', group: 'residential', gap1: 42, gap2: 93, unit: 'Units' }
+];
+
+// Leads that arrive through the website contact form. They are not mailed, so gap1/gap2 are unused.
+export const WEB_CAMPAIGNS = [
+  { key: 'web-residential', name: 'Website leads', color: '#0E8F8F', group: 'residential', gap1: 0, gap2: 0, unit: '' },
+  { key: 'web-commercial', name: 'Website leads', color: '#0E8F8F', group: 'commercial', gap1: 0, gap2: 0, unit: '' }
+];
+export const isWebCampaign = (key) => String(key || '').startsWith('web-');
+// What you can set on a website lead (stored in the lead's status column). 'new' = a new web lead you have not contacted yet.
+export const WEB_STATUSES = [
+  { v: 'new', l: 'New web lead' },
+  { v: 'contacted', l: 'Contacted' },
+  { v: 'appointment', l: 'Appointment' },
+  { v: 'client', l: 'Client' },
+  { v: 'not_interested', l: 'Not interested' }
 ];
 
 // The 8-day cycle: 4 off days then 4 driving days. Steps are separated by "|".
@@ -95,7 +112,8 @@ export const DEFAULT_SETTINGS = {
   drive_folder_id: '',
   batch_size: '20',
   max_touches: '3',
-  paused: 'false'
+  paused: 'false',
+  web_leads_sheet_id: ''
 };
 
 // Stage = where a lead sits right now (worked out by rules.js, not typed in).
@@ -106,7 +124,10 @@ export const STAGES = {
   responded: { label: 'Responded', bg: '#DDF3E4', fg: '#14663A' },
   client: { label: 'Client', bg: '#EADCFB', fg: '#5B2A9E' },
   closed: { label: 'Closed', bg: '#E6E8ED', fg: '#3F4759' },
-  complete: { label: '3 touches done', bg: '#E6E8ED', fg: '#3F4759' }
+  complete: { label: '3 touches done', bg: '#E6E8ED', fg: '#3F4759' },
+  webnew: { label: 'New web lead', bg: '#D7F3F1', fg: '#07635F' },
+  contacted: { label: 'Contacted', bg: '#E3ECFF', fg: '#1D3FA8' },
+  appointment: { label: 'Appointment', bg: '#FFF1C9', fg: '#7A5200' }
 };
 
 export const RESPONSE_OPTIONS = [
