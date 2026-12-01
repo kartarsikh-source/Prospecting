@@ -43,7 +43,10 @@ export function render() {
     <section class="card grow1">
       <h3>Your numbers</h3>
       ${inp('monthly_budget', 'Monthly mailing budget ($)', 'number', '', '1')}
-      ${inp('cost_per_piece', 'Default cost per piece ($)', 'number', 'Used to fill in each mailing (stamp price).', '0.01')}
+      ${inp('cost_per_piece', 'Fallback cost per piece ($)', 'number', 'Only used when no supplies are logged on the Budget page. Otherwise the cost is worked out from your purchases.', '0.01')}
+      <label class="field"><span>How to average what you paid</span><select data-set="avg_method"><option value="weighted" ${store.settings.avg_method !== 'latest' ? html`selected` : ''}>Weighted average (total paid ÷ total bought)</option><option value="latest" ${store.settings.avg_method === 'latest' ? html`selected` : ''}>Latest price paid</option></select><small>Used for each supply's average cost on the Budget page.</small></label>
+      <p class="muted">How many of each supply one mailed piece uses (leave blank for 1):</p>
+      ${['stamps', 'paper', 'envelopes', 'ink'].map((k) => html`<label class="field"><span>${k[0].toUpperCase() + k.slice(1)} per piece</span><input type="number" step="0.1" min="0" placeholder="1" data-set="uses_per_piece_${k}" value="${store.settings['uses_per_piece_' + k] ?? ''}"></label>`)}
       ${inp('batch_size', 'Batch size', 'number', 'How many leads the "next batch" screen shows.', '1')}
       ${inp('home_address', 'Home address', 'text', 'Used by Claude to work out distances when it adds leads.')}
       ${inp('cycle_anchor', 'Cycle start date (Off day 1)', 'date', 'The first day of your 4-off / 4-driving cycle. Change it if your rotation shifts.')}

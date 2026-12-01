@@ -1,7 +1,7 @@
 import { html, fmtLong, fmtShort, fmtDow, money, addDays, num, monthOf } from '../util.js';
 import { openModal, field } from '../ui.js';
 import { store, view } from '../store.js';
-import { taskForDate, isDone, logRow, movedTasks, movedUpcoming, carriedOver, scoreboard, dueFollowups, suggestion, monthSpend } from '../rules.js';
+import { taskForDate, isDone, logRow, movedTasks, movedUpcoming, carriedOver, scoreboard, dueFollowups, suggestion, monthSpend, supplyLedger } from '../rules.js';
 import { actions, dot, dueLabel, app, toast, toastAction } from '../ui.js';
 import { completeTask, skipTask, moveTask, undoTask, setPaused } from '../store.js';
 
@@ -53,6 +53,7 @@ export function render() {
   const pending = st.pending.filter((p) => p.state === 'pending' || !p.state).length;
   const ym = monthOf(today);
   const sp = monthSpend(st, ym);
+  const L = supplyLedger(st);
   const target = num(store.settings.monthly_budget, 100);
   const hour = new Date().getHours();
   const greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
@@ -97,9 +98,9 @@ export function render() {
       </section>
       <section class="card">
         <h3>Mailing budget</h3>
-        <div class="budget-line"><b>${money(sp.total)}</b><span class="muted">of ${money(target)} this month</span></div>
-        <div class="bar big"><i style="width:${Math.min(100, Math.round((sp.total / (target || 1)) * 100))}%;background:${sp.total > target ? '#C2410C' : '#2F5BEA'}"></i></div>
-        <small class="muted">${sp.pieces} pieces mailed this month</small>
+        <div class="budget-line"><b>${money(sp.spent)}</b><span class="muted">of ${money(target)} spent this month</span></div>
+        <div class="bar big"><i style="width:${Math.min(100, Math.round((sp.spent / (target || 1)) * 100))}%;background:${sp.spent > target ? '#C2410C' : '#2F5BEA'}"></i></div>
+        <small class="muted">${sp.pieces} pieces mailed this month${L.piecesLeft === null ? '' : ' · supplies for ' + L.piecesLeft.toLocaleString('en-CA') + ' more'}</small>
       </section>
     </div>
   </div>`;
