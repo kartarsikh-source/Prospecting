@@ -1,6 +1,6 @@
 // The app's data layer: holds everything in memory, writes changes through to the backend
 // (Google Sheet or demo storage), and keeps the derived values (stages, due dates) up to date.
-import { KEY, ID_PREFIX, DEFAULT_CAMPAIGNS, WEB_CAMPAIGNS, DEFAULT_PLAN, DEFAULT_SETTINGS, TASK_RULE_DEFAULTS } from './schema.js';
+import { KEY, ID_PREFIX, DEFAULT_CAMPAIGNS, WEB_CAMPAIGNS, DEFAULT_PLAN, DEFAULT_SETTINGS, TASK_RULE_DEFAULTS, DEFAULT_PHOTO_CATEGORIES } from './schema.js';
 import { parseWebRows, sheetIdFrom } from './weblead.js';
 import { enrich, nextBatch, dueFollowups, supplyLedger } from './rules.js';
 import { uid, todayISO, normName, num } from './util.js';
@@ -60,6 +60,8 @@ export async function reload() {
   const have = new Set(store.t.Settings.map((s) => s.key));
   const missing = Object.entries({ ...DEFAULT_SETTINGS, app_start: todayISO() }).filter(([k]) => !have.has(k));
   if (missing.length) await add('Settings', missing.map(([key, value]) => ({ key, value })));
+  if (!(store.t.PhotoCategories ||= []).length) await add('PhotoCategories', DEFAULT_PHOTO_CATEGORIES.map((name) => ({ name, folder_id: '', hidden: false, created: todayISO() })));
+  store.t.Photos ||= [];
   // the two "Website leads" campaigns (Residential / Commercial) are added once, next to your others
   const haveC = new Set(store.t.Campaigns.map((c) => c.key));
   const newC = WEB_CAMPAIGNS.filter((c) => !haveC.has(c.key));
@@ -411,6 +413,62 @@ export async function setSetting(key, value) {
   if (row) row.value = obj.value;
   else store.t.Settings.push(obj);
   recompute();
+}
+
+// ---------- photo library ----------
+export const PHOTO_ROOT = 'Photo Library';
+export const livePhotos = () => (store.t.Photos || []).filter((p) => !p.removed);
+const catById = (id) => (store.t.PhotoCategories || []).find((c) => c.id === id);
+function cleanCategoryName(name, skipId) {
+  const nm = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (!nm) throw new Error('Enter a category name.');
+  if (store.t.PhotoCategories.some((c) => c.id !== skipId && c.name.toLowerCase() === nm.toLowerCase())) throw new Error('That category already exists (check the hidden ones).');
+  return nm;
+}
+async function photoRoot() {
+  const saved = store.settings.photo_folder_id;
+  if (saved && (await store.backend.folderOk(saved))) return saved;
+  const app = await store.backend.ensureFolder?.(store.settings.drive_folder_id || '');
+  if (app && app !== store.settings.drive_folder_id) await setSetting('drive_folder_id', app);
+  const id = await store.backend.createFolder(PHOTO_ROOT, app);
+  await setSetting('photo_folder_id', id);
+  return id;
+}
+async function categoryFolder(c) {
+  if (c.folder_id && (await store.backend.folderOk(c.folder_id))) return c.folder_id;
+  const id = await store.backend.createFolder(c.name, await photoRoot());
+  await patch('PhotoCategories', c.id, { folder_id: id });
+  return id;
+}
+export async function addPhotoCategory(name) {
+  const [c] = await add('PhotoCategories', [{ name: cleanCategoryName(name), folder_id: '', hidden: false, created: todayISO() }]);
+  await categoryFolder(c);
+  return c;
+}
+export async function renamePhotoCategory(id, name) {
+  const c = catById(id);
+  const nm = cleanCategoryName(name, id);
+  if (c.folder_id && (await store.backend.folderOk(c.folder_id))) await store.backend.renameFile(c.folder_id, nm);
+  await patch('PhotoCategories', id, { name: nm });
+  await patchMany('Photos', store.t.Photos.filter((p) => p.category_id === id).map((p) => ({ key: p.id, patch: { category: nm } })));
+}
+export const hidePhotoCategory = (id, hidden) => patch('PhotoCategories', id, { hidden });
+// photo = { blob, name, width, height }
+export async function addPhoto(categoryId, photo, source) {
+  const c = catById(categoryId);
+  if (!c) throw new Error('Choose a category.');
+  const f = await store.backend.uploadFile(photo.blob, photo.name, await categoryFolder(c));
+  const [row] = await add('Photos', [{
+    category_id: c.id, category: c.name, file_id: f.id, file_name: photo.name, source: source || '', width: photo.width, height: photo.height,
+    tags: '', description: '', usable: '', note: '', last_used: '', times_used: 0, removed: false, created: todayISO()
+  }]);
+  return row;
+}
+export const updatePhoto = (id, p) => patch('Photos', id, p);
+// called when a post is approved with a library photo, so the same picture does not keep repeating
+export async function markPhotoUsed(fileId, date) {
+  const p = (store.t.Photos || []).find((x) => x.file_id === fileId);
+  if (p && p.last_used !== date) await patch('Photos', p.id, { last_used: date, times_used: num(p.times_used) + 1 });
 }
 
 export const GROUP_GAPS = { commercial: [90, 90], residential: [42, 93] };

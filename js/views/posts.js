@@ -1,6 +1,6 @@
 // Social posts: pick a version, make small edits, approve. The Worker publishes at 6 pm.
 import { html, num } from '../util.js';
-import { store, addPost, updatePost, addSocialLead } from '../store.js';
+import { store, addPost, updatePost, addSocialLead, livePhotos, markPhotoUsed } from '../store.js';
 import { actions, app, toast, confirmBox, openModal, field, optionList } from '../ui.js';
 import { DESIGNS, draw, toJpeg } from '../graphic.js';
 import { WORKER_URL, appKey, setAppKey, worker, publishTime, whenText, versionsOf, withContact, livePosts, newComments, fromRemote, applyRemote, logPosted, syncPosts } from '../social.js';
@@ -13,17 +13,34 @@ const demo = () => store.backend.kind === 'demo';
 
 function pick(p, i) {
   const v = versionsOf(p)[i] || { headline: '', points: [], design: 'checklist', caption: '' };
-  return { chosen: i, headline: v.headline, points: [0, 1, 2].map((n) => v.points[n] || ''), design: v.design, caption: withContact(v.caption), photo: edits[p.id]?.photo || null };
+  return { chosen: i, headline: v.headline, points: [0, 1, 2].map((n) => v.points[n] || ''), design: v.design, caption: withContact(v.caption), photo: edits[p.id]?.photo || null, photo_id: edits[p.id] ? edits[p.id].photo_id : p.photo_id || '' };
 }
 function state(p) {
   if (!edits[p.id]) {
     edits[p.id] = p.caption
-      ? { chosen: num(p.chosen), headline: p.headline, points: [0, 1, 2].map((n) => String(p.points || '').split('|')[n] || ''), design: p.design || 'checklist', caption: p.caption, photo: null }
+      ? { chosen: num(p.chosen), headline: p.headline, points: [0, 1, 2].map((n) => String(p.points || '').split('|')[n] || ''), design: p.design || 'checklist', caption: p.caption, photo: null, photo_id: p.photo_id || '' }
       : pick(p, 0);
   }
   return edits[p.id];
 }
-const saved = (s) => ({ chosen: s.chosen, headline: s.headline, points: s.points.map((x) => x.replace(/\|/g, '/')).join('|'), design: s.design, caption: s.caption });
+const saved = (s) => ({ chosen: s.chosen, headline: s.headline, points: s.points.map((x) => x.replace(/\|/g, '/')).join('|'), design: s.design, caption: s.caption, photo_id: s.photo_id });
+
+// Loads the chosen library photo from Drive (once per choice), then redraws the picture.
+function loadPhoto(s) {
+  if (!s.photo_id || s.photo) return Promise.resolve(true);
+  if (s.loading?.id !== s.photo_id) {
+    const id = s.photo_id;
+    s.loading = { id, done: store.backend.fetchFileBlob(id).then(createImageBitmap)
+      .then((b) => { if (s.photo_id === id) s.photo = b; return true; })
+      .catch(() => { s.loading = null; return false; }) };
+  }
+  return s.loading.done;
+}
+function photoOptions(selected) {
+  const list = livePhotos().filter((x) => x.usable !== 'no' || x.file_id === selected);
+  const cats = (store.t.PhotoCategories || []).filter((c) => list.some((x) => x.category_id === c.id && (!c.hidden || x.file_id === selected)));
+  return html`<option value="">No library photo</option>${cats.map((c) => html`<optgroup label="${c.name}">${optionList(list.filter((x) => x.category_id === c.id).map((x) => ({ v: x.file_id, l: x.description || x.file_name })), selected)}</optgroup>`)}`;
+}
 
 function paint(id) {
   const c = document.querySelector(`canvas[data-canvas="${id}"]`);
@@ -31,6 +48,7 @@ function paint(id) {
   if (!c || !p) return;
   const s = state(p);
   draw(c, { kind: p.kind, headline: s.headline, points: s.points, design: s.design }, s.photo);
+  if (s.photo_id && !s.photo) loadPhoto(s).then((ok) => { if (ok && s.photo) paint(id); });
 }
 const paintAll = () => setTimeout(async () => {
   try { await document.fonts?.load('800 40px Inter'); } catch {}
@@ -55,7 +73,8 @@ function draftCard(p) {
         ${field('Headline on the picture', html`<input data-pf="headline" data-id="${p.id}" value="${s.headline}">`)}
         ${[0, 1, 2].map((n) => field('Point ' + (n + 1), html`<input data-pf="p${n}" data-id="${p.id}" value="${s.points[n]}">`))}
         ${field('Design', html`<select data-pf="design" data-id="${p.id}">${optionList(DESIGNS, s.design)}</select>`)}
-        ${field('Your own photo (optional)', html`<input type="file" accept="image/*" data-pf="photo" data-id="${p.id}">`, s.photo ? 'Photo added.' : 'Use only photos you took or are free to use.')}
+        ${field('Photo from your library', html`<select data-pf="photo_id" data-id="${p.id}">${photoOptions(s.photo_id)}</select>`, livePhotos().length ? '' : 'Add pictures on the Photo library page.')}
+        ${field('Or a photo from this computer', html`<input type="file" accept="image/*" data-pf="photo" data-id="${p.id}">`, s.photo && !s.photo_id ? 'Photo added.' : 'Use only photos you took or are free to use.')}
         ${field('Caption', html`<textarea rows="9" data-pf="caption" data-id="${p.id}">${s.caption}</textarea>`)}
         ${p.sources ? html`<p class="muted pre"><b>Sources checked:</b> ${p.sources}</p>` : ''}
         ${groupBox(p)}
@@ -147,10 +166,24 @@ function onEdit(e) {
   if (!p) return;
   const s = state(p);
   const f = el.dataset.pf;
+  if (f === 'photo_id') {
+    if (s.photo_id === el.value) return;
+    s.photo_id = el.value;
+    s.photo = null;
+    const own = document.querySelector(`input[type=file][data-id="${p.id}"]`);
+    if (own) own.value = '';
+    return paint(p.id);
+  }
   if (f === 'photo') {
     const file = el.files && el.files[0];
-    if (!file) { s.photo = null; return paint(p.id); }
-    createImageBitmap(file).then((b) => { s.photo = b; paint(p.id); }).catch(() => toast('That photo could not be opened.', 'err'));
+    if (!file) { if (!s.photo_id) s.photo = null; return paint(p.id); }
+    createImageBitmap(file).then((b) => {
+      s.photo = b;
+      s.photo_id = '';
+      const lib = document.querySelector(`select[data-pf="photo_id"][data-id="${p.id}"]`);
+      if (lib) lib.value = '';
+      paint(p.id);
+    }).catch(() => toast('That photo could not be opened.', 'err'));
     return;
   }
   if (/^p\d$/.test(f)) s.points[Number(f[1])] = el.value;
@@ -195,6 +228,7 @@ actions.approvePost = run(async (el) => {
   const p = byId(el.dataset.id);
   const s = state(p);
   if (!s.headline.trim() || !s.caption.trim()) throw new Error('Add a headline and a caption first.');
+  if (s.photo_id && !(await loadPhoto(s))) throw new Error('The chosen photo did not load. Try again, or choose "No library photo".');
   const when = publishTime(p.date);
   if (!(await confirmBox(`Approve this picture and caption? It will publish to Facebook and Instagram on ${whenText(when)}.`, 'Approve'))) return;
   const canvas = draw(document.createElement('canvas'), { kind: p.kind, headline: s.headline, points: s.points, design: s.design }, s.photo);
@@ -207,6 +241,7 @@ actions.approvePost = run(async (el) => {
   form.append('image', await toJpeg(canvas), 'post.jpg');
   const r = await worker('/api/posts/' + p.id, { method: 'PUT', body: form });
   await updatePost(p.id, { ...saved(s), ...fromRemote(r.post) });
+  if (s.photo_id) await markPhotoUsed(s.photo_id, p.date).catch((e) => console.warn(e));
   delete edits[p.id];
   app.render();
   toast('Approved. Publishes ' + whenText(r.post.publishAt), 'ok');

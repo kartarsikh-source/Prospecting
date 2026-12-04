@@ -115,6 +115,9 @@ export class LocalBackend {
     this.persist();
     return obj;
   }
+  async createFolder() { return 'demo-folder-' + Math.random().toString(36).slice(2, 8); }
+  async folderOk(id) { return !!id; }
+  async renameFile() {}
   async uploadFile(blob, name) {
     const id = 'demo-file-' + Math.random().toString(36).slice(2, 8);
     this.files.set(id, blob);

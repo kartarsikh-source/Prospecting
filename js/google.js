@@ -287,6 +287,21 @@ export class SheetsBackend {
     return made.id;
   }
 
+  async createFolder(name, parentId) {
+    const made = await this.api(`${DRIVE}/files?fields=id`, { method: 'POST', json: { name, mimeType: 'application/vnd.google-apps.folder', ...(parentId ? { parents: [parentId] } : {}) } });
+    return made.id;
+  }
+  async folderOk(id) {
+    if (!id) return false;
+    try { return !(await this.api(`${DRIVE}/files/${id}?fields=id,trashed`)).trashed; } catch (e) {
+      if (e.status !== 404 && e.status !== 403) throw e;
+      return false;
+    }
+  }
+  renameFile(id, name) {
+    return this.api(`${DRIVE}/files/${id}?fields=id`, { method: 'PATCH', json: { name } });
+  }
+
   async uploadFile(blob, name, folderId) {
     const folder = await this.ensureFolder(folderId);
     const boundary = 'crm' + Math.random().toString(36).slice(2);

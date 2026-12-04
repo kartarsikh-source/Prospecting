@@ -12,7 +12,11 @@ export const TABS = {
   ],
   // Facebook/Instagram posts. Claude adds drafts here; you approve them on the Social posts page.
   Posts: ['id', 'date', 'kind', 'topic_id', 'topic', 'versions', 'group_line', 'sources', 'status', 'chosen', 'headline', 'points', 'design', 'caption',
-    'publish_at', 'fb_state', 'ig_state', 'fb_link', 'ig_link', 'error', 'likes', 'comments', 'comments_seen', 'posted_at', 'logged', 'created'],
+    'publish_at', 'fb_state', 'ig_state', 'fb_link', 'ig_link', 'error', 'likes', 'comments', 'comments_seen', 'posted_at', 'logged', 'created',
+    'photo_id'], // Drive file id of the library photo on this draft
+  // Photo library. You upload on the Photo library page; Claude fills tags, description and usable.
+  PhotoCategories: ['id', 'name', 'folder_id', 'hidden', 'created'],
+  Photos: ['id', 'category_id', 'category', 'file_id', 'file_name', 'source', 'width', 'height', 'tags', 'description', 'usable', 'note', 'last_used', 'times_used', 'removed', 'created'],
   Mailings: ['id', 'lead_id', 'lead_name', 'campaign', 'date', 'touch_no', 'piece', 'method', 'cost', 'file_id', 'file_name', 'notes', 'created'],
   Activity: ['id', 'lead_id', 'lead_name', 'date', 'type', 'status', 'text', 'mailing_id', 'created', 'cost_to_reply', 'touch_no'],
   Pending: ['id', 'campaign', 'name', 'category', 'area', 'address', 'phone', 'owner', 'units', 'distance_km', 'source', 'note', 'found', 'state'],
@@ -26,7 +30,7 @@ export const TABS = {
 
 export const KEY = {
   Leads: 'id', Mailings: 'id', Activity: 'id', Pending: 'id', Log: 'key',
-  Expenses: 'id', Content: 'id', Posts: 'id', Plan: 'idx', Campaigns: 'key', Settings: 'key'
+  Expenses: 'id', Content: 'id', Posts: 'id', PhotoCategories: 'id', Photos: 'id', Plan: 'idx', Campaigns: 'key', Settings: 'key'
 };
 
 // Column types (anything not listed is plain text)
@@ -39,12 +43,19 @@ export const TYPES = {
   Expenses: { date: 'date', qty: 'num', amount: 'num' },
   Content: { date: 'date' },
   Posts: { date: 'date', chosen: 'num', likes: 'num', comments: 'num', comments_seen: 'num', logged: 'bool', created: 'date' },
+  PhotoCategories: { hidden: 'bool', created: 'date' },
+  Photos: { width: 'num', height: 'num', last_used: 'date', times_used: 'num', removed: 'bool', created: 'date' },
   Plan: { idx: 'num', minutes: 'num' },
   Campaigns: { gap1: 'num', gap2: 'num' },
   Settings: {}
 };
 
-export const ID_PREFIX = { Leads: 'L-', Mailings: 'M-', Activity: 'A-', Pending: 'P-', Expenses: 'E-', Content: 'C-', Posts: 'S-' };
+export const ID_PREFIX = { Leads: 'L-', Mailings: 'M-', Activity: 'A-', Pending: 'P-', Expenses: 'E-', Content: 'C-', Posts: 'S-', PhotoCategories: 'K-', Photos: 'F-' };
+
+export const DEFAULT_PHOTO_CATEGORIES = [
+  'Residential - Buying and Mortgage', 'Residential - Selling', 'Residential - Homes', 'Surrey Neighbourhoods',
+  'Commercial - Leasing', 'Commercial - Business Buy and Sell'
+];
 
 // gap1 = days from touch 1 to touch 2, gap2 = days from touch 2 to touch 3 (matches your existing sheets).
 export const DEFAULT_CAMPAIGNS = [

@@ -17,10 +17,11 @@ import * as insights from './views/insights.js';
 import * as pending from './views/pending.js';
 import * as content from './views/content.js';
 import * as posts from './views/posts.js';
+import * as photos from './views/photos.js';
 import { badgeCount, syncPosts } from './social.js';
 import * as settings from './views/settings.js';
 
-const VIEWS = { dashboard, c: campaign, lead, followups, batch, budget, spending, insights, pending, content, posts, settings };
+const VIEWS = { dashboard, c: campaign, lead, followups, batch, budget, spending, insights, pending, content, posts, photos, settings };
 let ready = false;
 let lastRoute = '';
 
@@ -63,6 +64,7 @@ function shell(r, inner) {
       ${navItem('#/followups', 'Follow-ups', '#5B6376', dueN, r.name === 'followups')}
       ${navItem('#/pending', 'Pending leads', '#5B6376', pendN, r.name === 'pending')}
       ${navItem('#/posts', 'Social posts', '#C02675', badgeCount(), r.name === 'posts')}
+      ${navItem('#/photos', 'Photo library', '#C02675', '', r.name === 'photos')}
       ${navItem('#/content', 'Content posts', '#5B6376', '', r.name === 'content')}
       ${navItem('#/budget', 'Budget', '#5B6376', '', r.name === 'budget')}
       ${navItem('#/spending', 'Spending', '#5B6376', '', r.name === 'spending')}
