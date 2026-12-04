@@ -5,7 +5,7 @@ import { taskForDate, logRow } from './rules.js';
 import { num } from './util.js';
 
 export const WORKER_URL = 'https://prospecting-poster.kartarsikh.workers.dev';
-export const CONTACT_LINE = 'Kartar Dhaul Personal Real Estate Corporation | Zolo Realty Inc. | 778-955-0703 | kartardhaul.ca';
+export const CONTACT_LINE = 'Kartar Dhaul Personal Real Estate Corporation | Zolo Realty | 778-955-0703 | kartardhaul.ca';
 const KEY_NAME = 'crm_poster_key';
 const OFFSET = -7 * 3600e3; // B.C. stays on UTC-7 all year
 

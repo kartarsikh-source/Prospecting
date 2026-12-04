@@ -49,7 +49,7 @@ function footer(g, t) {
   g.fillStyle = t.accent;
   g.fillRect(0, H - 196, W, 6);
   block(g, 'Kartar Dhaul Personal Real Estate Corporation', W / 2, H - 150, W - 2 * M, { size: 36, color: '#FFFFFF', max: 1, align: 'center' });
-  block(g, 'Zolo Realty Inc.  |  778-955-0703  |  kartardhaul.ca', W / 2, H - 92, W - 2 * M, { size: 32, weight: 500, color: '#FFFFFF', max: 1, align: 'center' });
+  block(g, 'Zolo Realty  |  778-955-0703  |  kartardhaul.ca', W / 2, H - 92, W - 2 * M, { size: 32, weight: 500, color: '#FFFFFF', max: 1, align: 'center' });
 }
 
 export function draw(canvas, { kind, headline, points, design }, photo = null) {
