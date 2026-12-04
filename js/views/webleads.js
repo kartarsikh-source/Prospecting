@@ -68,7 +68,7 @@ export function renderList(r) {
   return html`
   <div class="page-head">
     <div><h1>${dot(c.color)}${c.name} · ${String(c.group).toLowerCase() === 'commercial' ? 'Commercial' : 'Residential'}</h1>
-    <p class="muted">${all.length} web ${all.length === 1 ? 'lead' : 'leads'} · ${all.filter((l) => l.stage === 'webnew').length} new · from the contact form on your website</p></div>
+    <p class="muted">${all.length} web ${all.length === 1 ? 'lead' : 'leads'} · ${all.filter((l) => l.stage === 'webnew').length} new · ${key.startsWith('web-social') ? 'calls and messages logged from your social posts' : 'from the contact form on your website'}</p></div>
     <div class="btn-row"><button class="btn" data-act="refreshData">↻ Check for new leads</button></div>
   </div>
   <div class="card tbl-wrap"><div class="tbl" style="--cols:2fr 1.2fr 1.3fr 1.6fr 1.6fr 1.2fr">
@@ -78,7 +78,7 @@ export function renderList(r) {
         <button type="button" class="btn ghost small" data-act="toggleWebSec" data-camp="${key}" data-sec="${sec.key}" aria-expanded="${sec.isOpen}">${sec.isOpen ? '▾' : '▸'} <b class="${sec.warn ? 'warn' : ''}">${sec.label}</b> <span class="muted">(${sec.rows.length})${sec.isOpen ? '' : ' – tap to show'}</span></button>
       </div>
       ${sec.isOpen ? sec.rows.map(row) : ''}`)}
-    ${all.length ? '' : html`<p class="empty pad">No web leads here yet. When someone fills in the form on your website, they appear here.</p>`}
+    ${all.length ? '' : html`<p class="empty pad">${key.startsWith('web-social') ? 'No leads from posts yet. Log a call or message on the Social posts page.' : 'No web leads here yet. When someone fills in the form on your website, they appear here.'}</p>`}
   </div></div>`;
 }
 

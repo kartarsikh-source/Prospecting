@@ -13,7 +13,7 @@ function taskExtras(t) {
     case 0: return [btn('#/batch/restaurants', 'Open the next restaurants')];
     case 1: return [btn('#/batch/restaurants', 'Open the batch to log')];
     case 3: return [btn('#/c/townhouse', 'Townhouse complexes'), btn('#/followups', 'Follow-ups due')];
-    case 4: case 5: return [html`<button class="btn" data-act="copyClaude" data-text="${`Prep today's task: ${t.row.title}. Topic: ${t.topic}. Give me the caption, an AI image prompt and an optional group one-liner. Surrey-specific, no MLS data.`}">Copy request for Claude</button>`];
+    case 4: case 5: return [btn('#/posts', 'Open social posts')];
     case 6: return [btn('#/followups', 'Open follow-ups')];
     default: return c ? [btn('#/c/' + c, 'Open campaign')] : [];
   }
