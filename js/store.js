@@ -377,6 +377,25 @@ export const addExpense = (e) => add('Expenses', [{ date: e.date, category: e.ca
 export const addContent = (c) => add('Content', [{ date: c.date, kind: c.kind, platform: c.platform || '', title: c.title, status: c.status || 'planned', note: c.note || '' }]);
 export const setContentStatus = (id, status) => patch('Content', id, { status });
 
+// ---------- social posts ----------
+export const addPost = async (p) => (await add('Posts', [{ status: 'draft', created: todayISO(), ...p }]))[0];
+export const updatePost = (id, p) => patch('Posts', id, p);
+// A call or message that came from a post becomes a lead linked to it.
+export async function addSocialLead(post, { name, phone, how, note }) {
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  const received = `${todayISO()}T${pad(now.getHours())}:${pad(now.getMinutes())}:00`;
+  const campaign = post.kind === 'commercial' ? 'web-social-commercial' : 'web-social-residential';
+  const [lead] = await add('Leads', [{
+    campaign, name: String(name || '').trim() || (how === 'call' ? 'Caller' : 'Message') + ' from post', category: post.topic || 'Social post',
+    area: '', address: '', phone: String(phone || '').trim(), owner: '', units: null, distance_km: null,
+    status: how === 'call' ? 'contacted' : 'new', touches: 0, last_mailed: '', next_followup: '', response: '', notes: '',
+    source: `Social post · ${how === 'call' ? 'call' : 'message'}`, archived: false, email: '', message: String(note || '').trim(),
+    interest: post.topic || 'Social post', web_key: '', received, post_id: post.id
+  }]);
+  return lead;
+}
+
 export async function approvePending(id) {
   const p = store.t.Pending.find((x) => x.id === id);
   if (!p) return;

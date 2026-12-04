@@ -16,9 +16,11 @@ import * as spending from './views/spending.js';
 import * as insights from './views/insights.js';
 import * as pending from './views/pending.js';
 import * as content from './views/content.js';
+import * as posts from './views/posts.js';
+import { badgeCount, syncPosts } from './social.js';
 import * as settings from './views/settings.js';
 
-const VIEWS = { dashboard, c: campaign, lead, followups, batch, budget, spending, insights, pending, content, settings };
+const VIEWS = { dashboard, c: campaign, lead, followups, batch, budget, spending, insights, pending, content, posts, settings };
 let ready = false;
 let lastRoute = '';
 
@@ -60,6 +62,7 @@ function shell(r, inner) {
       <div class="nav-label">WORK</div>
       ${navItem('#/followups', 'Follow-ups', '#5B6376', dueN, r.name === 'followups')}
       ${navItem('#/pending', 'Pending leads', '#5B6376', pendN, r.name === 'pending')}
+      ${navItem('#/posts', 'Social posts', '#C02675', badgeCount(), r.name === 'posts')}
       ${navItem('#/content', 'Content posts', '#5B6376', '', r.name === 'content')}
       ${navItem('#/budget', 'Budget', '#5B6376', '', r.name === 'budget')}
       ${navItem('#/spending', 'Spending', '#5B6376', '', r.name === 'spending')}
@@ -132,6 +135,16 @@ async function startWith(backend) {
   ready = true;
   window.__crm = { store, actions };
   render();
+  checkPosts();
+}
+// Ask the posting Worker what happened to approved posts (results, comments). Never blocks the app.
+async function checkPosts() {
+  try {
+    if ((await syncPosts()) && !$('#modal').open && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) render();
+  } catch (e) {
+    if (e.message === 'AUTH_NEEDED') $('#banner').hidden = false;
+    else console.warn(e);
+  }
 }
 
 async function boot() {
@@ -220,7 +233,7 @@ document.addEventListener('drop', async (e) => {
 document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState !== 'visible' || !ready) return;
   if (Date.now() - store.loadedAt < 90000 || $('#modal').open) return;
-  try { await reload(); render(); } catch (e) { if (e.message === 'AUTH_NEEDED') $('#banner').hidden = false; }
+  try { await reload(); render(); checkPosts(); } catch (e) { if (e.message === 'AUTH_NEEDED') $('#banner').hidden = false; }
 });
 
 boot();

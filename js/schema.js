@@ -7,8 +7,12 @@ export const TABS = {
     'id', 'campaign', 'name', 'category', 'area', 'address', 'phone', 'owner', 'units', 'distance_km',
     'status', 'touches', 'last_mailed', 'next_followup', 'response', 'notes', 'source', 'created', 'archived',
     // website leads only (blank for mailed leads)
-    'email', 'message', 'interest', 'web_key', 'received'
+    'email', 'message', 'interest', 'web_key', 'received',
+    'post_id' // social leads only: the post that brought the call or message
   ],
+  // Facebook/Instagram posts. Claude adds drafts here; you approve them on the Social posts page.
+  Posts: ['id', 'date', 'kind', 'topic_id', 'topic', 'versions', 'group_line', 'sources', 'status', 'chosen', 'headline', 'points', 'design', 'caption',
+    'publish_at', 'fb_state', 'ig_state', 'fb_link', 'ig_link', 'error', 'likes', 'comments', 'comments_seen', 'posted_at', 'logged', 'created'],
   Mailings: ['id', 'lead_id', 'lead_name', 'campaign', 'date', 'touch_no', 'piece', 'method', 'cost', 'file_id', 'file_name', 'notes', 'created'],
   Activity: ['id', 'lead_id', 'lead_name', 'date', 'type', 'status', 'text', 'mailing_id', 'created', 'cost_to_reply', 'touch_no'],
   Pending: ['id', 'campaign', 'name', 'category', 'area', 'address', 'phone', 'owner', 'units', 'distance_km', 'source', 'note', 'found', 'state'],
@@ -22,7 +26,7 @@ export const TABS = {
 
 export const KEY = {
   Leads: 'id', Mailings: 'id', Activity: 'id', Pending: 'id', Log: 'key',
-  Expenses: 'id', Content: 'id', Plan: 'idx', Campaigns: 'key', Settings: 'key'
+  Expenses: 'id', Content: 'id', Posts: 'id', Plan: 'idx', Campaigns: 'key', Settings: 'key'
 };
 
 // Column types (anything not listed is plain text)
@@ -34,12 +38,13 @@ export const TYPES = {
   Log: { date: 'date', done: 'bool' },
   Expenses: { date: 'date', qty: 'num', amount: 'num' },
   Content: { date: 'date' },
+  Posts: { date: 'date', chosen: 'num', likes: 'num', comments: 'num', comments_seen: 'num', logged: 'bool', created: 'date' },
   Plan: { idx: 'num', minutes: 'num' },
   Campaigns: { gap1: 'num', gap2: 'num' },
   Settings: {}
 };
 
-export const ID_PREFIX = { Leads: 'L-', Mailings: 'M-', Activity: 'A-', Pending: 'P-', Expenses: 'E-', Content: 'C-' };
+export const ID_PREFIX = { Leads: 'L-', Mailings: 'M-', Activity: 'A-', Pending: 'P-', Expenses: 'E-', Content: 'C-', Posts: 'S-' };
 
 // gap1 = days from touch 1 to touch 2, gap2 = days from touch 2 to touch 3 (matches your existing sheets).
 export const DEFAULT_CAMPAIGNS = [
@@ -52,7 +57,10 @@ export const DEFAULT_CAMPAIGNS = [
 // Leads that arrive through the website contact form. They are not mailed, so gap1/gap2 are unused.
 export const WEB_CAMPAIGNS = [
   { key: 'web-residential', name: 'Website leads', color: '#0E8F8F', group: 'residential', gap1: 0, gap2: 0, unit: '' },
-  { key: 'web-commercial', name: 'Website leads', color: '#0E8F8F', group: 'commercial', gap1: 0, gap2: 0, unit: '' }
+  { key: 'web-commercial', name: 'Website leads', color: '#0E8F8F', group: 'commercial', gap1: 0, gap2: 0, unit: '' },
+  // calls and messages from social posts behave like web leads (no mailings)
+  { key: 'web-social-residential', name: 'Social leads', color: '#C02675', group: 'residential', gap1: 0, gap2: 0, unit: '' },
+  { key: 'web-social-commercial', name: 'Social leads', color: '#C02675', group: 'commercial', gap1: 0, gap2: 0, unit: '' }
 ];
 export const isWebCampaign = (key) => String(key || '').startsWith('web-');
 // What you can set on a website lead (stored in the lead's status column). 'new' = a new web lead you have not contacted yet.

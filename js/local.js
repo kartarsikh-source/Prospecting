@@ -55,7 +55,13 @@ export function demoSeed(today = todayISO()) {
   return { Leads: leads, Mailings: mailings, Activity: activity, Pending: [
     { id: 'P-d01', campaign: 'restaurants', name: 'Sample New Lead One', category: 'Thai', area: 'Newton', address: '1xxx 128 St, Surrey', phone: '', owner: '', units: null, distance_km: 2.4, source: 'Claude shortlist', note: 'Found in chat', found: today, state: 'pending' },
     { id: 'P-d02', campaign: 'restaurants', name: 'Sample New Lead Two', category: 'Mexican', area: 'Whalley', address: '1xxx 105 Ave, Surrey', phone: '', owner: '', units: null, distance_km: 3.3, source: 'Claude shortlist', note: 'Found in chat', found: today, state: 'pending' }
-  ], Log: [], Expenses: expenses, Content: content };
+  ], Log: [], Expenses: expenses, Content: content, Posts: [
+    { id: 'S-d01', date: today, kind: 'residential', topic_id: 'R07', topic: 'Condo or townhouse', status: 'draft', group_line: 'Condo or townhouse in Surrey? Here are three things to compare.', sources: '',
+      versions: JSON.stringify([
+        { label: 'Friendly', headline: 'Condo or townhouse?', points: ['Space and outdoor area', 'Fees and upkeep', 'Parking and pets'], design: 'comparison', caption: 'Condo or townhouse? Start with how you live day to day.' },
+        { label: 'Expert tip', headline: 'Compare before you choose', points: ['Read the strata bylaws', 'Check the monthly fee', 'Count the parking stalls'], design: 'checklist', caption: 'Tip: compare bylaws, fees and parking before choosing a home type.' }
+      ]), created: today }
+  ] };
 }
 
 export class LocalBackend {
