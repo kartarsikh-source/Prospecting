@@ -106,7 +106,7 @@ export class SheetsBackend {
 
   // make sure every tab exists and has (at least) the headers the app needs
   async ensureTabs() {
-    const meta = await this.api(`${SHEETS}/${this.id}?fields=sheets.properties.title`);
+    const meta = await this.api(`${SHEETS}/${this.id}?fields=sheets.properties(sheetId,title,gridProperties.columnCount)`);
     const have = new Set((meta.sheets || []).map((s) => s.properties.title));
     const missing = Object.keys(TABS).filter((t) => !have.has(t));
     if (missing.length) {
@@ -118,6 +118,7 @@ export class SheetsBackend {
     const ranges = Object.keys(TABS).map((t) => `ranges=${encodeURIComponent(t + '!1:1')}`).join('&');
     const r = await this.api(`${SHEETS}/${this.id}/values:batchGet?${ranges}&valueRenderOption=UNFORMATTED_VALUE`);
     const writes = [];
+    const widen = []; // a tab has a fixed number of columns; add more before writing new headers past the end
     Object.keys(TABS).forEach((t, i) => {
       const row = ((r.valueRanges[i] || {}).values || [[]])[0] || [];
       const names = row.map((x) => String(x).trim());
@@ -125,9 +126,13 @@ export class SheetsBackend {
       if (add.length) {
         writes.push({ range: `${t}!${colL(names.length)}1`, values: [add] });
         names.push(...add);
+        const p = (meta.sheets || []).find((s) => s.properties.title === t)?.properties;
+        const cols = p?.gridProperties?.columnCount;
+        if (cols && names.length > cols) widen.push({ appendDimension: { sheetId: p.sheetId, dimension: 'COLUMNS', length: names.length - cols } });
       }
       this.setHeaders(t, names);
     });
+    if (widen.length) await this.api(`${SHEETS}/${this.id}:batchUpdate`, { method: 'POST', json: { requests: widen } });
     if (writes.length) await this.api(`${SHEETS}/${this.id}/values:batchUpdate`, { method: 'POST', json: { valueInputOption: 'RAW', data: writes } });
   }
 
