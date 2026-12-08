@@ -3,7 +3,7 @@
 import { KEY, ID_PREFIX, DEFAULT_CAMPAIGNS, WEB_CAMPAIGNS, DEFAULT_PLAN, DEFAULT_SETTINGS, TASK_RULE_DEFAULTS, DEFAULT_PHOTO_CATEGORIES } from './schema.js';
 import { parseWebRows, sheetIdFrom } from './weblead.js';
 import { enrich, nextBatch, dueFollowups, supplyLedger } from './rules.js';
-import { uid, todayISO, normName, num } from './util.js';
+import { uid, todayISO, normName, num, daysBetween } from './util.js';
 
 export const store = {
   backend: null,
@@ -310,7 +310,13 @@ export async function completeTask({ key, title, idx, topic }) {
   const fx = { leads: [], mailings: [], content: [], setting: null };
   let summary = '';
 
-  if (rule.action === 'remember_batch') {
+  // A batch logged within 3 days (print and mail days are 1 apart, cycles 8) is this batch: don't start another.
+  const logged = liveMailings().some((m) => m.campaign === camp && Math.abs(daysBetween(m.date, today)) <= 3);
+  const already = `${campName} mailings are already logged for the last few days, so no new batch was`;
+
+  if (rule.action === 'remember_batch' && logged) {
+    summary = `Ticked. ${already} saved.`;
+  } else if (rule.action === 'remember_batch') {
     const n = num(rule.count, settingNum('batch_size', 20));
     const ls = nextBatch(store.enriched, camp, n);
     fx.setting = { key: 'current_batch', prev: store.settings.current_batch ?? '' };
@@ -325,7 +331,7 @@ export async function completeTask({ key, title, idx, topic }) {
     let ids = [];
     if (rule.include_due) ids.push(...dueFollowups(store.enriched).filter((l) => l.campaign === camp).slice(0, n).map((l) => l.id));
     if (hasCb) ids.push(...cb.ids.filter(usable));
-    else if (ids.length < n) ids.push(...nextBatch(store.enriched, camp, n - ids.length).map((l) => l.id));
+    else if (!logged && ids.length < n) ids.push(...nextBatch(store.enriched, camp, n - ids.length).map((l) => l.id));
     ids = [...new Set(ids)];
     if (!hasCb) ids = ids.slice(0, Math.max(n, 0) || ids.length);
     if (ids.length) {
@@ -340,7 +346,7 @@ export async function completeTask({ key, title, idx, topic }) {
       const nxt = leadById(ids[0]);
       summary = `Marked ${ids.length} ${campName} as mailed (touch ${nxt ? nxt.touches : 1}). Next follow-up ${nxt && nxt.next ? nxt.next : 'not set'}.`;
     } else {
-      summary = `Ticked. There was nothing left to mail in ${campName}, so no leads changed.`;
+      summary = logged ? `Ticked. ${already} marked as mailed.` : `Ticked. There was nothing left to mail in ${campName}, so no leads changed.`;
     }
     if (hasCb) {
       fx.setting = { key: 'current_batch', prev: store.settings.current_batch ?? '' };

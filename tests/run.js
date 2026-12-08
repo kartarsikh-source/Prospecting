@@ -221,6 +221,23 @@ test('store: first run seeds campaigns/plan/settings; logging mailings updates c
   assert.equal(S.store.t.Pending.find((p) => p.id === 'P-d01').state, 'approved');
 });
 
+test('Done never starts a second batch after the batch was logged by hand', async () => {
+  await S.init(new LocalBackend(memStore()));
+  S.store.t.Mailings.length = 0;
+  const a = await S.addLead({ campaign: 'restaurants', name: 'Sent One' });
+  const b = await S.addLead({ campaign: 'restaurants', name: 'Not Sent' });
+  await S.logMailing({ leadIds: [a.id], date: U.addDays(U.todayISO(), 1), cost: 0.66 });
+  await S.completeTask({ key: 'print', title: 'Print', idx: 0 });
+  assert.ok(!S.store.settings.current_batch);
+  await S.completeTask({ key: 'mail', title: 'Mail', idx: 1 });
+  assert.equal(S.leadById(b.id).touches, 0);
+  assert.equal(S.store.t.Mailings.length, 1);
+  // with no earlier log, Done still works as before
+  S.store.t.Mailings.length = 0;
+  await S.completeTask({ key: 'mail2', title: 'Mail', idx: 1 });
+  assert.equal(S.leadById(b.id).touches, 1);
+});
+
 for (const [name, fn] of tests) {
   try {
     await fn();
