@@ -354,3 +354,31 @@ export function spendingSummary(st) {
     opening: st.expenses.length - rows.length
   };
 }
+
+// ---------- social post reminders (dashboard banner) ----------
+const bcDay = (iso) => (Number.isFinite(Date.parse(iso)) ? new Date(Date.parse(iso) - 7 * 3600e3).toISOString().slice(0, 10) : ''); // B.C. is UTC-7
+export function postReminders(posts, today, now = Date.now()) {
+  const out = [];
+  const queued = [];
+  for (const p of posts) {
+    if (p.status === 'cancelled' || p.kind === 'test') continue;
+    const add = (type) => out.push({ type, post: p });
+    if (p.status === 'problem') add('problem');
+    else if (!p.status || p.status === 'draft') {
+      if (p.date <= today && p.date >= addDays(today, -7)) add('approve');
+    } else if (p.status === 'approved' || p.status === 'publishing') {
+      const at = Date.parse(p.publish_at || p.date + 'T18:00:00-07:00');
+      if (now - at > 15 * 60e3) add('unconfirmed');
+      else {
+        const day = bcDay(new Date(at).toISOString());
+        queued.push(day);
+        if (day === today) add('tonight');
+      }
+    } else if (p.status === 'posted') {
+      if (bcDay(p.posted_at || p.publish_at) >= addDays(today, -1)) add('posted');
+    }
+  }
+  const last = queued.sort().pop() || '';
+  if (!last || last <= addDays(today, 7)) out.push({ type: 'low', last });
+  return out;
+}

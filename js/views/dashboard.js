@@ -1,9 +1,10 @@
 import { html, fmtLong, fmtShort, fmtDow, money, addDays, num, monthOf } from '../util.js';
 import { openModal, field } from '../ui.js';
 import { store, view } from '../store.js';
-import { taskForDate, isDone, logRow, movedTasks, movedUpcoming, carriedOver, scoreboard, dueFollowups, suggestion, monthSpend, supplyLedger } from '../rules.js';
+import { taskForDate, isDone, logRow, movedTasks, movedUpcoming, carriedOver, scoreboard, dueFollowups, suggestion, monthSpend, supplyLedger, postReminders } from '../rules.js';
 import { actions, dot, dueLabel, app, toast, toastAction } from '../ui.js';
 import { dashboardBox } from './webleads.js';
+import { livePosts, whenText } from '../social.js';
 import { completeTask, skipTask, moveTask, undoTask, setPaused } from '../store.js';
 
 function taskExtras(t) {
@@ -42,6 +43,33 @@ function taskCard(t, { carried = false } = {}) {
   </section>`;
 }
 
+const POST_TEXT = {
+  problem: ['Failed', 'This post did not publish. Open Social posts to fix it.'],
+  approve: ['Approve', 'Not approved yet. Approve it to publish at the next 6 pm.'],
+  tonight: ['Tonight', 'Goes out at 6 pm today.'],
+  unconfirmed: ['Check', 'Its time has passed. Open Social posts to confirm it went out.'],
+  posted: ['Posted', 'It went out. Check comments and share it to groups.']
+};
+function postBox() {
+  const list = postReminders(livePosts(), store.today);
+  if (!list.length) return '';
+  return html`
+  <section class="card" style="border-left:4px solid #C02675">
+    <div class="card-head"><h3>Social post reminders</h3><a href="#/posts">Open social posts</a></div>
+    ${list.map((r) => {
+      if (r.type === 'low') return html`<div class="row"><span class="pill amber">Running low</span><span class="row-text">${r.last ? `Your last approved post is ${fmtLong(r.last)}.` : 'No posts are lined up.'} Ask Claude for new drafts.</span></div>`;
+      const p = r.post;
+      const [label, text] = POST_TEXT[r.type];
+      return html`<div class="row">
+        <span class="pill ${r.type === 'posted' ? 'gray' : 'amber'}">${label}</span>
+        <div class="row-main"><b>${p.topic || p.headline || 'Post'}</b><small class="muted">${whenText(p.posted_at || p.publish_at) || fmtLong(p.date)}</small></div>
+        <span class="row-text">${text}</span>
+        ${p.group_line && (r.type === 'tonight' || r.type === 'posted') ? html`<button class="btn small" data-act="copyGroup" data-id="${p.id}">Copy group line</button>` : ''}
+      </div>`;
+    })}
+  </section>`;
+}
+
 export function render() {
   const st = view();
   const today = store.today;
@@ -67,6 +95,7 @@ export function render() {
     ${pending ? html`<a class="btn outline" href="#/pending">${pending} new ${pending === 1 ? 'lead' : 'leads'} waiting for your approval</a>` : ''}
   </div>
   ${dashboardBox()}
+  ${postBox()}
   ${paused ? html`<section class="card task"><div class="task-main"><span class="chip">PAUSED</span><h2>Daily tasks are paused</h2><ol><li>Nothing is due and nothing carries over while you test.</li><li>Press Resume when you are ready. The rotation picks up with today's task.</li></ol></div><div class="task-actions"><button class="btn primary" data-act="resumeTasks">Resume tasks</button></div></section>`
     : html`${carried.map((c) => taskCard(c, { carried: !c.moved }))}${taskCard(t)}`}
   <section class="score-grid">

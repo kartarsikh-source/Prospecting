@@ -238,6 +238,24 @@ test('Done never starts a second batch after the batch was logged by hand', asyn
   assert.equal(S.leadById(b.id).touches, 1);
 });
 
+test('post reminders: tonight, posted, unapproved, failed and running low', () => {
+  const at = (d) => new Date(d + 'T18:00:00-07:00').toISOString();
+  const posts = [
+    { id: 'a', date: '2026-12-10', kind: 'residential', status: 'approved', publish_at: at('2026-12-10') },
+    { id: 'b', date: '2026-12-30', kind: 'residential', status: 'approved', publish_at: at('2026-12-30') },
+    { id: 't', date: '2026-12-31', kind: 'test', status: 'approved', publish_at: at('2026-12-31') }
+  ];
+  const run = (day, list = posts) => R.postReminders(list, day, Date.parse(day + 'T13:00:00-07:00')).map((r) => r.type);
+  assert.deepEqual(run('2026-12-09'), []);
+  assert.deepEqual(run('2026-12-10'), ['tonight']);
+  assert.deepEqual(run('2026-12-11'), ['unconfirmed']);
+  assert.deepEqual(run('2026-12-11', [{ ...posts[0], status: 'posted', posted_at: at('2026-12-10') }, posts[1]]), ['posted']);
+  assert.deepEqual(run('2026-12-22', [posts[1]]), []);
+  assert.deepEqual(run('2026-12-23', [posts[1]]), ['low']);
+  assert.deepEqual(run('2027-01-05', []), ['low']);
+  assert.deepEqual(run('2026-12-09', [{ id: 'd', date: '2026-12-09', status: 'draft' }, { id: 'p', date: '2026-12-08', status: 'problem' }, posts[1]]), ['approve', 'problem']);
+});
+
 for (const [name, fn] of tests) {
   try {
     await fn();
