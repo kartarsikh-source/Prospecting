@@ -19,6 +19,7 @@ import * as content from './views/content.js';
 import * as posts from './views/posts.js';
 import * as photos from './views/photos.js';
 import { badgeCount, syncPosts } from './social.js';
+import { mount as mountAsk } from './assistant.js';
 import * as settings from './views/settings.js';
 
 const VIEWS = { dashboard, c: campaign, lead, followups, batch, budget, spending, insights, pending, content, posts, photos, settings };
@@ -75,7 +76,7 @@ function shell(r, inner) {
         <small class="muted">${store.backend.kind === 'demo' ? 'Demo mode · sample data' : 'Google connected'}</small>
       </div>
     </nav>
-    <main id="main" tabindex="-1">${inner}</main>
+    <main id="main" tabindex="-1"><div id="askslot"></div>${inner}</main>
   </div>`;
 }
 
@@ -101,6 +102,7 @@ function render() {
     const el = $(`[data-filter="${fk.k}"]`);
     if (el) { el.focus(); try { el.setSelectionRange(fk.s, fk.e); } catch {} }
   }
+  mountAsk();
   hydrateFiles();
 }
 app.render = render;

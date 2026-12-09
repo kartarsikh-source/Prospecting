@@ -6,6 +6,7 @@ import { TABS, DEFAULT_PLAN, DEFAULT_CAMPAIGNS } from '../js/schema.js';
 import { SheetsBackend, colL } from '../js/google.js';
 import { LocalBackend } from '../js/local.js';
 import * as S from '../js/store.js';
+import * as A from '../js/assistant-core.js';
 
 let pass = 0, fail = 0;
 const tests = [];
@@ -254,6 +255,43 @@ test('post reminders: tonight, posted, unapproved, failed and running low', () =
   assert.deepEqual(run('2026-12-23', [posts[1]]), ['low']);
   assert.deepEqual(run('2027-01-05', []), ['low']);
   assert.deepEqual(run('2026-12-09', [{ id: 'd', date: '2026-12-09', status: 'draft' }, { id: 'p', date: '2026-12-08', status: 'problem' }, posts[1]]), ['approve', 'problem']);
+});
+
+// ---------- assistant bar (proposals are only applied after Confirm; here we test the apply step) ----------
+test('assistant: context, checks, and applying notes, replies, leads and post drafts', async () => {
+  await S.init(new LocalBackend(memStore()));
+  const lead = await S.addLead({ campaign: 'restaurants', name: 'Test Dosa House', area: 'Newton' });
+  const ctx = A.buildContext();
+  assert.ok(ctx.leads.some((l) => l.id === lead.id && l.n === 'Test Dosa House'));
+  assert.ok(ctx.campaigns.some((c) => c.key === 'restaurants' && c.mailing));
+  assert.ok(!ctx.leads.some((l) => l.archived));
+  // bad proposals are refused, good ones pass
+  assert.ok(A.check({ type: 'add_note', lead_id: 'nope', text: 'x' }));
+  assert.ok(A.check({ type: 'log_response', lead_id: lead.id, status: 'maybe' }));
+  assert.ok(A.check({ type: 'add_leads', campaign: 'web-residential', leads: [{ name: 'X' }] }));
+  assert.ok(A.check({ type: 'delete_lead', lead_id: lead.id }));
+  assert.equal(A.check({ type: 'add_note', lead_id: lead.id, text: 'Spoke to owner' }), '');
+  const r1 = await A.apply([
+    { type: 'add_note', lead_id: lead.id, text: 'Spoke to owner', date: '2026-12-09' },
+    { type: 'log_response', lead_id: lead.id, status: 'call_back', text: 'Wants a call Friday', date: '2026-12-09' },
+    { type: 'add_leads', campaign: 'restaurants', leads: [{ name: 'test dosa house' }, { name: 'Fresh Daycare Cafe', area: 'Fleetwood', address: '1 Main St' }] }
+  ]);
+  assert.ok(r1.every((x) => x.ok), JSON.stringify(r1));
+  assert.equal(S.leadById(lead.id).stage, 'responded');
+  assert.ok(S.store.t.Activity.some((a) => a.lead_id === lead.id && a.type === 'note' && a.text === 'Spoke to owner'));
+  assert.ok(r1[2].text.startsWith('1 lead(s) added, 1 already'));
+  // post draft: needs a free date, 2 to 3 complete versions, and lands as a draft
+  const v = (l) => ({ label: l, headline: 'Buying your first home?', points: ['a', 'b', 'c'], design: 'checklist', caption: 'Caption text' });
+  const draft = { type: 'create_post_draft', kind: 'residential', date: '2026-12-16', topic: 'First-time buyer checklist', versions: [v('Friendly'), v('Professional')], group_line: 'Tip of the week' };
+  assert.equal(A.check(draft), '');
+  assert.ok(A.check({ ...draft, versions: [v('Only one')] }));
+  const r2 = await A.apply([draft]);
+  assert.ok(r2[0].ok, JSON.stringify(r2));
+  const saved = S.store.t.Posts.find((p) => p.date === '2026-12-16');
+  assert.equal(saved.status, 'draft');
+  assert.equal(JSON.parse(saved.versions).length, 2);
+  assert.ok(A.check(draft), 'a second draft for the same day and kind is refused');
+  assert.ok(['', ...[A.nextPostDay('residential')]].length);
 });
 
 for (const [name, fn] of tests) {
