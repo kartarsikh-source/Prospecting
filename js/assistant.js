@@ -4,6 +4,7 @@ import { store } from './store.js';
 import * as auth from './auth.js';
 import { app, toast, $ } from './ui.js';
 import { esc } from './util.js';
+const rich = (t) => esc(t).replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>'); // only **bold** is shown as bold; everything else stays plain text
 import { buildContext, check, describe, apply } from './assistant-core.js';
 
 export const ASSISTANT_URL = 'https://crm-assistant.kartarsikh.workers.dev';
@@ -132,7 +133,7 @@ function bubble(m, i) {
       : `<ul class="ask-res">${(m.results || []).map((r) => `<li class="${r.ok ? 'ok' : 'warn'}">${esc(r.text)}</li>`).join('')}</ul>`;
     prop = `<div class="ask-prop"><b>${esc(m.proposal.summary)}</b>${items}${foot}</div>`;
   }
-  return `<div class="ask-msg bot ${m.error ? 'err' : ''}"><div class="pre">${esc(m.content)}</div>${prop}${src}</div>`;
+  return `<div class="ask-msg bot ${m.error ? 'err' : ''}"><div class="pre">${rich(m.content)}</div>${prop}${src}</div>`;
 }
 
 function draw() {
