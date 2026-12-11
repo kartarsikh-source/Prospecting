@@ -49,9 +49,10 @@ export function openLogResponse(leadId) {
       ${field('Date', html`<input type="date" name="date" value="${todayISO()}" required>`)}
       ${field('What happened?', html`<select name="status">${optionList(RESPONSE_OPTIONS, 'interested')}</select>`)}
       ${l.mailings.length ? field('Which mailing got this reply?', html`<select name="mailing">${l.mailings.map((m, i) => html`<option value="${m.id}" ${i === l.mailings.length - 1 ? raw('selected') : ''}>Touch ${m.touch_no || i + 1} · ${m.piece || 'Mailing'} · ${m.date}</option>`)}</select>`, 'Usually the last one sent. The cost to get this reply is the mailing cost up to and including it.') : ''}
+      ${field('Code on the flyer', html`<input name="code" placeholder="e.g. R1 (leave blank if they don't know)" maxlength="6">`, 'Blank is saved as unknown. Never guess.')}
       ${field('Note', html`<textarea name="text" rows="3" placeholder="Who called, what they said, what to do next"></textarea>`)}`,
     onSubmit: async (fd) => {
-      await logResponse(leadId, { date: fd.get('date'), status: fd.get('status'), text: String(fd.get('text') || '').trim(), mailingId: fd.get('mailing') || '' });
+      await logResponse(leadId, { date: fd.get('date'), status: fd.get('status'), text: String(fd.get('text') || '').trim(), mailingId: fd.get('mailing') || '', code: fd.get('code') });
       toast('Response saved', 'ok');
       app.render();
     }

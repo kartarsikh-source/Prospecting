@@ -1,6 +1,6 @@
 // The app's data layer: holds everything in memory, writes changes through to the backend
 // (Google Sheet or demo storage), and keeps the derived values (stages, due dates) up to date.
-import { KEY, ID_PREFIX, DEFAULT_CAMPAIGNS, WEB_CAMPAIGNS, DEFAULT_PLAN, DEFAULT_SETTINGS, TASK_RULE_DEFAULTS, DEFAULT_PHOTO_CATEGORIES } from './schema.js';
+import { KEY, ID_PREFIX, DEFAULT_CAMPAIGNS, WEB_CAMPAIGNS, DEFAULT_PLAN, DEFAULT_SETTINGS, TASK_RULE_DEFAULTS, DEFAULT_PHOTO_CATEGORIES, codeFor } from './schema.js';
 import { parseWebRows, sheetIdFrom } from './weblead.js';
 import { enrich, nextBatch, dueFollowups, supplyLedger } from './rules.js';
 import { uid, todayISO, normName, num, daysBetween } from './util.js';
@@ -182,6 +182,8 @@ export async function uploadFile(blob, name) {
   return f;
 }
 
+export { codeFor };
+
 // Log one mailing for each lead in leadIds. file = { blob, name } is attached to every mailing.
 export async function logMailing({ leadIds, date, piece, method, cost, notes, file }) {
   let fileId = '';
@@ -196,7 +198,7 @@ export async function logMailing({ leadIds, date, piece, method, cost, notes, fi
     const fl = fileId ? null : flyerFor(l.campaign, l.touches + 1); // no photo given: link the generic flyer for this touch
     return {
       lead_id: id, lead_name: l.name, campaign: l.campaign, date, touch_no: l.touches + 1, piece: piece || '',
-      method: method || '', cost: num(cost), file_id: fileId || (fl ? fl.id : ''), file_name: fileName || (fl ? fl.name : ''), notes: notes || ''
+      code: codeFor(l.campaign, l.touches + 1), method: method || '', cost: num(cost), file_id: fileId || (fl ? fl.id : ''), file_name: fileName || (fl ? fl.name : ''), notes: notes || ''
     };
   });
   await add('Mailings', mailings);
@@ -210,7 +212,7 @@ export async function logMailing({ leadIds, date, piece, method, cost, notes, fi
   return mailings;
 }
 
-export async function logResponse(leadId, { date, status, text, mailingId }) {
+export async function logResponse(leadId, { date, status, text, mailingId, code }) {
   const l = leadById(leadId);
   // the reply is credited to the chosen mailing, or else the last one sent on or before the reply date
   let idx = mailingId ? l.mailings.findIndex((m) => m.id === mailingId) : -1;
@@ -220,10 +222,18 @@ export async function logResponse(leadId, { date, status, text, mailingId }) {
   const costToReply = credited ? l.mailings.slice(0, idx + 1).reduce((s, m) => s + num(m.cost), 0) : 0;
   await add('Activity', [{
     lead_id: leadId, lead_name: l.name, date, type: 'response', status, text: text || '', mailing_id: credited ? credited.id : '',
-    cost_to_reply: Math.round(costToReply * 10000) / 10000, touch_no: credited ? num(credited.touch_no, idx + 1) : null
+    cost_to_reply: Math.round(costToReply * 10000) / 10000, touch_no: credited ? num(credited.touch_no, idx + 1) : null,
+    code: String(code || '').trim().toUpperCase() || 'unknown' // v2: never guess the code
   }]);
-  const map = { client: 'client', not_interested: 'not_interested', interested: 'responded', call_back: 'responded' };
+  const map = { client: 'client', not_interested: 'not_interested', interested: 'responded', call_back: 'responded', appointment: 'responded' };
   await patch('Leads', leadId, { status: map[status] || 'responded', response: status });
+}
+
+// v2: a piece came back undelivered. Archive the lead (nothing is deleted) and note why.
+export async function markReturned(leadId, date, reason) {
+  const l = leadById(leadId);
+  await add('Activity', [{ lead_id: leadId, lead_name: l.name, date, type: 'note', status: '', text: 'Returned mail: ' + (reason || 'no reason given'), mailing_id: '', code: '' }]);
+  await patch('Leads', leadId, { archived: true, notes: [l.notes, 'Returned mail ' + date + ': ' + (reason || '')].filter(Boolean).join(' | ') });
 }
 
 export async function addNote(leadId, date, text) {

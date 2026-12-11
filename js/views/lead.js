@@ -1,5 +1,5 @@
 import { html, fmtMedium, fmtShort, money, todayISO } from '../util.js';
-import { store, leadById, addNote, archiveLead } from '../store.js';
+import { store, leadById, addNote, archiveLead, markReturned } from '../store.js';
 import { RESPONSE_LABEL } from '../schema.js';
 import { suggestion, costTrail } from '../rules.js';
 import { actions, app, stagePill, dueLabel, mapsUrl, thumb, toast, confirmBox, dot, $ } from '../ui.js';
@@ -39,6 +39,7 @@ export function render(r) {
       ${stagePill(l.stage)}
       ${canMail ? html`<button class="btn primary" data-act="logMail" data-id="${l.id}">Log a mailing</button>` : ''}
       <button class="btn" data-act="logResp" data-id="${l.id}">Log a response</button>
+      <button class="btn" data-act="returnedMail" data-id="${l.id}">Returned mail</button>
       <button class="btn" data-act="editLead" data-id="${l.id}">Edit</button>
     </div>
   </div>
@@ -112,6 +113,11 @@ function replyCost(a, trail) {
   if (cost === null || cost === undefined || cost === '') return '';
   return `Reply came from touch ${touch || '?'} · cost to get it ${money(cost)}`;
 }
+actions.returnedMail = async (el) => {
+  const reason = window.prompt('Why did it come back? (e.g. moved, closed, wrong address). This archives the lead; nothing is deleted.');
+  if (reason === null) return;
+  try { await markReturned(el.dataset.id, todayISO(), reason.trim()); toast('Archived as returned mail', 'ok'); location.hash = '#/'; app.render(); } catch (e) { toast('Could not save: ' + e.message, 'err'); }
+};
 actions.logMail = (el) => openLogMailing([el.dataset.id]);
 actions.logResp = (el) => openLogResponse(el.dataset.id);
 actions.editLead = (el) => openLeadForm({ lead: store.t.Leads.find((x) => x.id === el.dataset.id) });

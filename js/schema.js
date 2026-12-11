@@ -8,7 +8,8 @@ export const TABS = {
     'status', 'touches', 'last_mailed', 'next_followup', 'response', 'notes', 'source', 'created', 'archived',
     // website leads only (blank for mailed leads)
     'email', 'message', 'interest', 'web_key', 'received',
-    'post_id' // social leads only: the post that brought the call or message
+    'post_id', // social leads only: the post that brought the call or message
+    'score' // v2: 0-3 lead score, used to pick the next batch
   ],
   // Facebook/Instagram posts. Claude adds drafts here; you approve them on the Social posts page.
   Posts: ['id', 'date', 'kind', 'topic_id', 'topic', 'versions', 'group_line', 'sources', 'status', 'chosen', 'headline', 'points', 'design', 'caption',
@@ -17,8 +18,8 @@ export const TABS = {
   // Photo library. You upload on the Photo library page; Claude fills tags, description and usable.
   PhotoCategories: ['id', 'name', 'folder_id', 'hidden', 'created'],
   Photos: ['id', 'category_id', 'category', 'file_id', 'file_name', 'source', 'width', 'height', 'tags', 'description', 'usable', 'note', 'last_used', 'times_used', 'removed', 'created'],
-  Mailings: ['id', 'lead_id', 'lead_name', 'campaign', 'date', 'touch_no', 'piece', 'method', 'cost', 'file_id', 'file_name', 'notes', 'created'],
-  Activity: ['id', 'lead_id', 'lead_name', 'date', 'type', 'status', 'text', 'mailing_id', 'created', 'cost_to_reply', 'touch_no'],
+  Mailings: ['id', 'lead_id', 'lead_name', 'campaign', 'date', 'touch_no', 'piece', 'method', 'cost', 'file_id', 'file_name', 'notes', 'created', 'code'],
+  Activity: ['id', 'lead_id', 'lead_name', 'date', 'type', 'status', 'text', 'mailing_id', 'created', 'cost_to_reply', 'touch_no', 'code'],
   Pending: ['id', 'campaign', 'name', 'category', 'area', 'address', 'phone', 'owner', 'units', 'distance_km', 'source', 'note', 'found', 'state'],
   Log: ['key', 'date', 'title', 'done', 'done_at', 'note'],
   Expenses: ['id', 'date', 'category', 'qty', 'amount', 'campaign', 'note'],
@@ -35,7 +36,7 @@ export const KEY = {
 
 // Column types (anything not listed is plain text)
 export const TYPES = {
-  Leads: { units: 'num', distance_km: 'num', touches: 'num', last_mailed: 'date', next_followup: 'date', created: 'date', archived: 'bool' },
+  Leads: { score: 'num', units: 'num', distance_km: 'num', touches: 'num', last_mailed: 'date', next_followup: 'date', created: 'date', archived: 'bool' },
   Mailings: { touch_no: 'num', cost: 'num', date: 'date', created: 'date' },
   Activity: { date: 'date', created: 'date', cost_to_reply: 'num', touch_no: 'num' },
   Pending: { units: 'num', distance_km: 'num', found: 'date' },
@@ -87,9 +88,9 @@ export const WEB_STATUSES = [
 // {topic} is replaced with the rotating post topic. Edit these rows in the Plan tab to change the routine.
 export const DEFAULT_PLAN = [
   { idx: 0, kind: 'off', title: 'Print flyers and address the envelopes', campaign: 'restaurants', minutes: 10,
-    steps: 'Open the next 20 restaurants (grouped by cuisine)|Print the flyer, one per restaurant|Address the envelopes from the printed list' },
+    steps: 'Open the next 20 (highest lead score first, then nearest)|Print the flyer, one per lead. The code and QR print on it automatically|Address the envelopes from the printed list' },
   { idx: 1, kind: 'off', title: 'Mail the flyers at Canada Post', campaign: 'restaurants', minutes: 10,
-    steps: 'Take the addressed envelopes to Canada Post|Log the mailing in the app (one tap for all of them)' },
+    steps: 'Take the addressed envelopes to Canada Post|Log the mailing in the app (one tap for all of them)|Log any returned envelopes from earlier batches (lead page, Returned mail)' },
   { idx: 2, kind: 'off', title: 'Edit one short', campaign: '', minutes: 45,
     steps: 'Open your Shorts project for the editing instructions|Edit ONE short (30 to 60 minutes)|Save it ready to post on Saturday' },
   { idx: 3, kind: 'off', title: 'Monthly complex mailing', campaign: 'townhouse', minutes: 15,
@@ -152,6 +153,7 @@ export const STAGES = {
 export const RESPONSE_OPTIONS = [
   { v: 'interested', l: 'Interested' },
   { v: 'call_back', l: 'Call back' },
+  { v: 'appointment', l: 'Appointment booked' },
   { v: 'client', l: 'Became a client' },
   { v: 'not_interested', l: 'Not interested' }
 ];
@@ -160,3 +162,9 @@ export const RESPONSE_LABEL = Object.fromEntries(RESPONSE_OPTIONS.map((o) => [o.
 export const METHODS = ['Canada Post', 'Hand drop', 'Email', 'Other'];
 export const EXPENSE_CATEGORIES = ['Stamps', 'Paper', 'Envelopes', 'Ink', 'Printing', 'Other']; // the first four are supplies; Printing (at a shop) and Other are plain spending
 export const CONTENT_KINDS = ['Residential post', 'Commercial post', 'Short', 'Other'];
+
+// v2: the code printed on each piece = campaign letter + touch number (R1, T2...). Unknown campaigns use their first letter.
+const CODE_LETTER = { restaurants: 'R', business: 'B', townhouse: 'T', condo: 'C' };
+export function codeFor(campaign, touch) {
+  return (CODE_LETTER[campaign] || String(campaign || '?').replace(/^web-/, '').charAt(0).toUpperCase()) + (touch || 1);
+}

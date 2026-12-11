@@ -118,10 +118,15 @@ test('insights: attribute the reply to the right touch and piece, and work out c
   assert.equal(t2.replies, 1); assert.equal(ins.byTouch.find((x) => x.key === 'Touch 1').replies, 0);
   assert.equal(ins.byPiece.find((x) => x.key === 'v2').replies, 1);
 });
-test('batch = next unmailed grouped by cuisine, nearest first', () => {
-  const st = base({ leads: [lead({ id: '1', name: 'B', category: 'Thai', distance_km: 5 }), lead({ id: '2', name: 'A', category: 'Chinese', distance_km: 9 }), lead({ id: '3', name: 'C', category: 'Thai', distance_km: 1 }), lead({ id: '4', touches: 1, last_mailed: '2026-01-01', category: 'Aaa' })] });
-  const b = R.nextBatch(R.enrich(st, '2026-02-01'), 'restaurants', 2);
-  assert.deepEqual(b.map((x) => x.id), ['2', '3']);
+test('batch = next unmailed, highest lead score first, then nearest (v2)', () => {
+  const st = base({ leads: [lead({ id: '1', name: 'B', category: 'Thai', distance_km: 5, score: 0 }), lead({ id: '2', name: 'A', category: 'Chinese', distance_km: 9, score: 2 }), lead({ id: '3', name: 'C', category: 'Thai', distance_km: 3, score: 2 }), lead({ id: '4', name: 'D', category: 'Thai', distance_km: 1 })] });
+  const b = R.nextBatch(R.enrich(st, '2026-02-01'), 'restaurants', 3);
+  assert.deepEqual(b.map((x) => x.id), ['3', '2', '4']);
+});
+test('v2: mailing code is campaign letter + touch', () => {
+  assert.equal(S.codeFor('restaurants', 1), 'R1');
+  assert.equal(S.codeFor('townhouse', 2), 'T2');
+  assert.equal(S.codeFor('daycares', 1), 'D1');
 });
 
 // ---------- Google backend against the fake API ----------

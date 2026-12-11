@@ -1,7 +1,27 @@
 // Generic flyer templates -> one printable PDF with each lead's address stamped into the window area.
 // The template is a one-page letter PDF with a blank window area. It is uploaded once per campaign and touch (Settings).
+import { codeFor } from './schema.js';
+import qrcode from './vendor/qrcode.js';
 const PDFLIB = 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.esm.min.js';
 export const DEFAULT_POS = { x: 40, y: 152, size: 10, lineH: 16.5, maxW: 270 }; // points from the top-left; y = first baseline
+
+// v2: where the code + QR sit on the flyer (points from the top-left). Default = the free strip beside the phone number.
+export const CODE_POS = { x: 300, y: 682, size: 48 };
+export const codeUrl = (code) => `https://kartardhaul.ca/contact.html?utm_source=flyer-${encodeURIComponent(code)}`;
+
+function drawCode(page, h, font, bold, rgb, code) {
+  const qr = qrcode(0, 'M');
+  qr.addData(codeUrl(code));
+  qr.make();
+  const n = qr.getModuleCount();
+  const cell = CODE_POS.size / n;
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+    if (qr.isDark(r, c)) page.drawRectangle({ x: CODE_POS.x + c * cell, y: h - CODE_POS.y - (r + 1) * cell, width: cell + 0.05, height: cell + 0.05, color: rgb(0, 0, 0) });
+  }
+  const tx = CODE_POS.x + CODE_POS.size + 8;
+  page.drawText('Mention code ' + code, { x: tx, y: h - CODE_POS.y - 16, size: 9, font: bold, color: rgb(0.1, 0.1, 0.1) });
+  page.drawText('or scan to reach me', { x: tx, y: h - CODE_POS.y - 28, size: 7.5, font, color: rgb(0.35, 0.35, 0.35) });
+}
 
 const winAnsi = (s) => String(s || '').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/[^\x20-\x7E\xA0-\xFF]/g, '');
 const CITY = /^(surrey|langley|delta|north delta|white rock|abbotsford|richmond|burnaby|vancouver|new westminster|coquitlam|port coquitlam|port moody|maple ridge|pitt meadows|mission)\b/i;
@@ -28,6 +48,7 @@ export async function buildBatchPdf(templateBlob, leads, pos = {}, lib) {
     const [page] = await out.copyPages(tpl, [0]);
     out.addPage(page);
     const h = page.getSize().height;
+    drawCode(page, h, font, bold, rgb, codeFor(l.campaign, (l.touches || 0) + 1));
     addressLines(l).forEach((t, i) => {
       const f = i === 1 ? bold : font;
       let size = p.size;

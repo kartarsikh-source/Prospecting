@@ -95,8 +95,8 @@ export function nextBatch(enriched, campaignKey, n) {
   return enriched
     .filter((l) => l.campaign === campaignKey && l.stage === 'new')
     .sort((a, b) => {
-      const c = String(a.category || '').localeCompare(String(b.category || ''));
-      if (c) return c;
+      const s = (Number(b.score) || 0) - (Number(a.score) || 0); // v2: highest lead score first
+      if (s) return s;
       const da = a.distance_km ?? 9999;
       const db = b.distance_km ?? 9999;
       return da - db || String(a.name).localeCompare(String(b.name));
